@@ -480,8 +480,10 @@ export function ceoClaimNumbers(input: Pick<CeoClaimInput, 'taskKey' | 'facts' |
   const outputLengths: PathIndex = new Map();
   indexValue(opened.searchable(), '', leaves, lengths);
   indexValue(opened.outputLists(), '', new Map(), outputLengths);
+  // Stesso insieme ammesso del controllo: letture dei dati (temporali comprese) e lunghezze degli elenchi.
+  const allowed = new Set([...leaves.keys(), ...lengths.keys(), ...outputLengths.keys()]);
   const found = new Map<string, CeoClaimNumber>();
-  for (const { token, readings } of opened.texts().flatMap((text) => extractNumbers(text))) {
+  for (const { token, readings } of opened.texts().flatMap((text) => extractNumbers(text, allowed))) {
     const known = found.get(token);
     if (known) {
       known.occurrences += 1;

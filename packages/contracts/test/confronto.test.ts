@@ -55,7 +55,8 @@ describe('numeri nei formati italiani', () => {
 
   it("numeri dell'ingresso: stringhe e numeri JSON, a ogni profondità, in valore assoluto", () => {
     const allowed = numbersOfValue({ a: '42350.00', b: [{ c: -6550 }, '31.2'], d: 'marzo 2027', e: 45 });
-    expect([...allowed].sort()).toEqual(['2027', '31.2', '42350', '45', '6550'].sort());
+    // «marzo 2027» è una data: dà le letture temporali, non il numero 2027 (puntata 108)
+    expect([...allowed].sort()).toEqual(['@y:2027', '@ym:2027-03', '31.2', '42350', '45', '6550'].sort());
   });
 
   it('numeri inventati: formati diversi dello stesso valore passano, gli interi da 0 a 10 non contano', () => {

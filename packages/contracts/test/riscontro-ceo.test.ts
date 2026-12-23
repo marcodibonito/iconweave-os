@@ -85,10 +85,9 @@ describe('briefing', () => {
     const output = briefing('12 consensi in attesa.');
     expect(review({ facts: briefingV1, output }).outcome).toBe('no_discrepancy');
     expect(ceoClaimNumbers({ taskKey: 'ceo.briefing', facts: briefingV1, output })[0]?.paths).toContain('approvals.pending');
-    // con la versione 2 «12» c'è ancora, ma è il mese delle date: un numero trovato non dimostra che la frase sia vera
+    // con la versione 2 «12» c'è solo come mese delle date, che dalla puntata 108 non è un numero: non trovato
     const now = ceoClaimNumbers({ taskKey: 'ceo.briefing', facts: briefingV2, output })[0];
-    expect(now).toMatchObject({ source: 'data' });
-    expect(now?.paths).not.toContain('approvals.pending');
+    expect(now).toMatchObject({ source: 'not_found', paths: [] });
   });
 
   it('dati alterati dopo la lettura: discordanza anche se il testo combacia', () => {

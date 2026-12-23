@@ -2861,8 +2861,8 @@ Action `classifyGroup` manda fino a 200 uscite (`EXPENSE_GROUP_SELECTION_MAX`) i
 blocco che non risponde ferma il giro e l'esito lo dice. Interfaccia: `/spese/da-classificare/gruppi` e `/gruppi/{chiave}` (nulla
 spuntato all'apertura, «Seleziona quelle senza segnali», «Seleziona quelle già in una fattura», conferma che dice quante hanno un
 segnale), caselle sui giroconti non ambigui in `/banca/giroconti`; etichette in `lib/expense-group-labels.ts`, componenti in
-`components/expense-groups.tsx` e `internal-transfer-batch.tsx`; demo in `/anteprima-stile`. Punto aperto: `INVENTED_NUMBER`
-ammette anche le cifre degli istanti nei dati inviati (un «37%» passa se un'ora contiene 37).
+`components/expense-groups.tsx` e `internal-transfer-batch.tsx`; demo in `/anteprima-stile`. Il punto aperto sulle cifre
+degli istanti in `INVENTED_NUMBER` è chiuso dalla puntata 108.
 Backup recuperato al risveglio (19/12/2026, Prompt 1 della puntata 100; osservato sul vero: ultima copia di nove giorni,
 pianificazione mai accesa, worker su un portatile che di notte dorme; baseline sezione 23; nessuna migrazione; osservati sul vero
 il 20 e 21/12/2026 le copie del turno delle 03:00 e il 19/12/2026 la prova di ripristino pianificata; demo provata a 375 px): la copia giornaliera non ha più la finestra di due ore,
@@ -2985,7 +2985,7 @@ CTO il codice finisce in `OTHER`.
 Sonno del computer (23/12/2026, Prompt 1 della puntata 107; osservato sul vero: la lettura pianificata di Fatture in Cloud
 finita tre volte `TIMEOUT` alle 07:23, 08:26 e 08:48, ognuna da 5 a 18 minuti invece di 4–8 secondi, col Mac a batteria che si
 svegliava per 2–3 secondi ogni ~17 minuti, turno chiuso e avviso `import_failed` falso; baseline sezioni 13, 22, 23 e 24, regole
-1, 3, 4 e 9; migrazione 0085 da applicare dal proprietario; demo non ancora aperta nel browser): regole pure in
+1, 3, 4 e 9; migrazione 0085 applicata; demo provata a 375 px): regole pure in
 `packages/core/src/system-presence-rules.ts` (`observePresence`, `awakeSinceMs`, `awakeEnough`, `presenceMark`, `sleptSince`;
 campione ogni `SYSTEM_PRESENCE_TICK_SECONDS` = 15, scelta tecnica; sonno = buco fra due campioni, o scarto fra orologio e
 monotono, oltre `SYSTEM_SLEEP_GAP_SECONDS` = 60; partenza pianificata solo dopo `SYSTEM_AWAKE_MIN_MINUTES` = 3 di veglia,
@@ -3006,13 +3006,30 @@ righe `SYSTEM_SLEPT`, così il turno del backup si riprova. Interfaccia: pillola
 (`lib/system-sleep-labels.ts`); demo in `/anteprima-stile`. Punti aperti: un sonno che fa scadere il lease (`INTERNAL`,
 `LEASE_EXPIRED`, `WORKER_LOST`) conta ancora come un tentativo; dopo ogni riavvio del worker si aspettano 3 minuti; un rapporto
 pianificato in DarkWake per tutta la finestra di 120 minuti perde il turno come prima.
+Numeri e orari (23/12/2026, Prompt 1 della puntata 108; punto aperto della puntata 99, regole 1 e 11; nessuna migrazione;
+nessun rapporto vero ricontrollato): il controllo `INVENTED_NUMBER` non prende più per ammesse le cifre delle date e degli
+istanti dei dati inviati (prima `2026-12-18T16:59:37.884Z` rendeva ammessi 2026, 12, 18, 59, 37.884, così un «37%» o «59
+fatture» inventati passavano). Regola unica in `packages/contracts/src/model-comparison-checks.ts`: nei dati istanti ISO 8601
+(`T` o spazio, secondi e frazioni, `Z` o scarto), date `AAAA-MM-GG`, `GG/MM/AAAA`, `GG-MM-AAAA`, «18 dicembre 2026», «18
+dicembre», «dicembre 2026» e ore `HH:MM` danno solo LETTURE TEMPORALI (`TEMPORAL_READING_PREFIX` = `@`: `@d:`, `@dm:`, `@ym:`,
+`@y:`, `@t:`, `@dt:`; `isTemporalReading`), per un istante con fuso com'è scritto, in UTC e nel fuso Europe/Rome col cambio
+d'ora. Nella risposta le stesse forme più `G/M`, `HH.MM` dopo «alle», «ore», «dalle», «entro le», «h» e l'anno da solo dopo
+«nel», «del», «dal», «al», «anno», «entro il», «per il», «fine», «inizio» (mai seguito da %, € o una valuta) valgono come data
+o orario solo se combaciano con una lettura temporale dei dati, e allora le loro cifre non sono numeri; altrimenti si leggono
+come prima. Ogni altro numero si confronta solo con i numeri veri. I numeri ammessi sono un sottoinsieme di quelli di prima
+(provato sui casi della 75 e su 2000 coppie generate, regola di prima in `packages/contracts/test/numeri-prima-della-108.ts`);
+accettazione nuova voluta: un'ora o una data dei dati citate come tali (prima l'ora di un istante con `T` e l'ora di Roma erano
+segnalate). Interi da 0 a 10 e lunghezze degli elenchi invariati; `extractNumbers(text, allowed?)`, `ceoClaimNumbers` usa lo
+stesso insieme. I `output_checks` salvati non cambiano; si ricalcolano alla lettura il riscontro dell'audit del CEO (quindi
+`CEO_CLAIMS_CHECKED` in G4) e i controlli del confronto tra modelli, nei due sensi. Limiti: intervalli «08:00-12:00», anno a
+due cifre, mesi abbreviati o inglesi e «alle 17» senza minuti non sono riconosciuti e si leggono come numeri.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5384 senza database (core 1305, governor 172, contratti 634, database 73, integrations 376, API 139, worker 223,
+Prove: 5426 senza database (core 1305, governor 172, contratti 676, database 73, integrations 376, API 139, worker 223,
 interfaccia 2462), 2677 su PostgreSQL reale (database 1131, integrations 211, API 932, worker 403). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

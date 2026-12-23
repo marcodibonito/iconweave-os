@@ -115,28 +115,271 @@ export function withoutIdentifiers(text: string): string {
   return text.replace(IDENTIFIER_PATTERN, ' ');
 }
 
-const numbersIn = (text: string) => [...text.matchAll(NUMBER_TOKEN)].map((match) => ({ token: match[0], readings: numberReadings(match[0]) }));
+// ---------------------------------------------------------------------------------------------------------------
+// Date e orari (puntata 108)
+// ---------------------------------------------------------------------------------------------------------------
 
-/** Numeri scritti in un testo, nell'ordine, con le loro letture; gli identificativi (`withoutIdentifiers`) non contano. */
-export function extractNumbers(text: string): Array<{ token: string; readings: string[] }> {
-  return numbersIn(withoutIdentifiers(text));
+/**
+ * Le parti di una data o di un istante non sono numeri. Nei dati un istante come `2026-12-18T16:59:37.884Z` non rende
+ * ammessi 2026, 12, 18, 59, 37.884: dà solo LETTURE TEMPORALI, cioè le forme in cui un testo può citare quella data o
+ * quell'ora (in UTC, nel fuso Europe/Rome col cambio d'ora e come scritta). Nella risposta una data o un orario scritti
+ * come tali si confrontano solo con le letture temporali; ogni altro numero solo con i numeri veri dei dati.
+ *
+ * Una lettura temporale è una stringa che comincia con `@` (mai confusa con un decimale canonico):
+ * - `@d:AAAA-MM-GG` data intera («18/12/2026», «18-12-2026», «18 dicembre 2026», «2026-12-18»);
+ * - `@dm:MM-GG` giorno e mese («18/12», «18 dicembre»);
+ * - `@ym:AAAA-MM` mese e anno («dicembre 2026»);
+ * - `@y:AAAA` anno, solo nella risposta e solo in un contesto d'anno («nel 2026», «del 2026», «anno 2026»), mai se seguito
+ *   da %, € o una valuta;
+ * - `@t:HH:MM` e `@t:HH:MM:SS` ora («16:59», «alle 17:59», «7:30», «alle 16.59»: con il punto solo dopo «alle», «ore»,
+ *   «dalle», «entro le» o «h», altrimenti è un decimale);
+ * - `@dt:AAAA-MM-GGTHH:MM` data e ora insieme (un istante ISO citato tale e quale).
+ *
+ * Nei dati si riconoscono gli istanti ISO 8601 (separatore `T` o spazio, secondi, frazioni, `Z` o scarto facoltativi), le
+ * date `AAAA-MM-GG`, `GG/MM/AAAA`, `GG-MM-AAAA`, «18 dicembre 2026», «18 dicembre», «dicembre 2026» e le ore `HH:MM`;
+ * nella risposta in più `GG/MM` senza anno, `HH.MM` dopo una parola d'ora e l'anno da solo in un contesto d'anno. Una data
+ * della risposta che non corrisponde a nessuna lettura temporale dei dati non è trattata come data: le sue cifre si
+ * leggono come numeri con la regola di sempre («3/4» ⇒ 3 e 4), così il controllo non diventa più largo di prima.
+ */
+export const TEMPORAL_READING_PREFIX = '@';
+
+/** Vero per una lettura temporale (`@d:…`, `@t:…`), falso per un numero. */
+export const isTemporalReading = (reading: string): boolean => reading.startsWith(TEMPORAL_READING_PREFIX);
+
+const MONTH_NAMES = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'] as const;
+const MONTHS = MONTH_NAMES.join('|');
+
+/** Niente lettere, cifre o un separatore attaccato a una cifra prima e dopo: i numeri intorno restano quelli di sempre. */
+const BEFORE = String.raw`(?<![\p{L}\p{N}])(?<![\p{N}][.,\u00a0\u202f/:-])`;
+const AFTER = String.raw`(?![\p{L}\p{N}])(?![.,\u00a0\u202f/:-]\p{N})`;
+const SPACE = String.raw`[ \u00a0\u202f]+`;
+const SPACE_OPT = String.raw`[ \u00a0\u202f]*`;
+const ZONE = String.raw`(?:Z|[+-]\d{2}(?::?\d{2})?)`;
+
+const TEMPORAL_ALTERNATIVES = [
+  String.raw`(?<instant>(?<iy>\d{4})-(?<im>\d{2})-(?<id>\d{2})[T ](?<ih>\d{2}):(?<imi>\d{2})(?::(?<is>\d{2})(?:[.,]\d{1,9})?)?(?<iz>${ZONE})?)`,
+  String.raw`(?<iso>(?<sy>\d{4})-(?<sm>\d{2})-(?<sd>\d{2}))`,
+  String.raw`(?<dmy>(?<nd>\d{1,2})(?<sep>[/-])(?<nm>\d{1,2})\k<sep>(?<ny>\d{4}))`,
+  String.raw`(?<wdmy>(?<wd>\d{1,2})${SPACE}(?<wm>${MONTHS})${SPACE}(?<wy>\d{4}))`,
+  String.raw`(?<wdm>(?<vd>\d{1,2})${SPACE}(?<vm>${MONTHS}))`,
+  String.raw`(?<wmy>(?<um>${MONTHS})${SPACE}(?<uy>\d{4}))`,
+  String.raw`(?<dm>(?<qd>\d{1,2})/(?<qm>\d{1,2}))`,
+  String.raw`(?<time>(?<th>\d{1,2}):(?<tmi>\d{2})(?::(?<ts>\d{2}))?)`,
+  String.raw`(?<=(?<![\p{L}])(?:alle|ore|dalle|entro${SPACE}le|h)${SPACE})(?<dottime>(?<ph>\d{1,2})\.(?<pmi>\d{2}))`,
+  String.raw`(?<=(?<![\p{L}])(?:nel|del|dal|al|anno|nell['’]anno|dell['’]anno|entro${SPACE}il|per${SPACE}il|fine|inizio)${SPACE})(?<year>(?:19|20)\d{2})(?!${SPACE_OPT}(?:%|€|\$|euro|eur|usd)(?![\p{L}]))`,
+];
+
+const TEMPORAL_PATTERN = new RegExp(`${BEFORE}(?:${TEMPORAL_ALTERNATIVES.join('|')})${AFTER}`, 'giu');
+
+const FORM_NAMES = new Set(['instant', 'iso', 'dmy', 'wdmy', 'wdm', 'wmy', 'dm', 'time', 'dottime', 'year']);
+
+/** Forme riconosciute anche nei dati (le altre solo nella risposta: troppo ambigue in un testo dei dati). */
+const DATA_FORMS = new Set(['instant', 'iso', 'dmy', 'wdmy', 'wdm', 'wmy', 'time']);
+
+const pad = (value: number) => String(value).padStart(2, '0');
+const monthOf = (name: string) => MONTH_NAMES.indexOf(name.toLowerCase() as (typeof MONTH_NAMES)[number]) + 1;
+
+function validDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/** Giorno e mese esistono in almeno un anno (bisestile compreso). */
+const validDayMonth = (month: number, day: number) => validDate(2000, month, day);
+const validTime = (hour: number, minute: number, second: number | null) => hour <= 23 && minute <= 59 && (second === null || second <= 59);
+
+interface WallClock {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number | null;
+}
+
+function addDate(into: Set<string>, year: number, month: number, day: number): void {
+  into.add(`@d:${year}-${pad(month)}-${pad(day)}`);
+  into.add(`@dm:${pad(month)}-${pad(day)}`);
+  into.add(`@ym:${year}-${pad(month)}`);
+  into.add(`@y:${year}`);
+}
+
+function addTime(into: Set<string>, hour: number, minute: number, second: number | null): void {
+  into.add(`@t:${pad(hour)}:${pad(minute)}`);
+  if (second !== null) into.add(`@t:${pad(hour)}:${pad(minute)}:${pad(second)}`);
+}
+
+function addWallClock(into: Set<string>, clock: WallClock): void {
+  addDate(into, clock.year, clock.month, clock.day);
+  addTime(into, clock.hour, clock.minute, clock.second);
+  into.add(`@dt:${clock.year}-${pad(clock.month)}-${pad(clock.day)}T${pad(clock.hour)}:${pad(clock.minute)}`);
+}
+
+const ROME_CLOCK = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Rome',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+function romeClock(epochMs: number, withSeconds: boolean): WallClock {
+  const parts = Object.fromEntries(ROME_CLOCK.formatToParts(new Date(epochMs)).map((part) => [part.type, part.value]));
+  return {
+    year: Number(parts['year']),
+    month: Number(parts['month']),
+    day: Number(parts['day']),
+    hour: Number(parts['hour']),
+    minute: Number(parts['minute']),
+    second: withSeconds ? Number(parts['second']) : null,
+  };
+}
+
+function utcClock(epochMs: number, withSeconds: boolean): WallClock {
+  const date = new Date(epochMs);
+  return {
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
+    hour: date.getUTCHours(),
+    minute: date.getUTCMinutes(),
+    second: withSeconds ? date.getUTCSeconds() : null,
+  };
+}
+
+/** Scarto in minuti di `Z`, `+01`, `+0100`, `-05:30`. */
+function zoneOffsetMinutes(zone: string): number {
+  if (zone.toUpperCase() === 'Z') return 0;
+  const sign = zone.startsWith('-') ? -1 : 1;
+  const digits = zone.slice(1).replace(':', '');
+  return sign * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2, 4) || '0'));
+}
+
+interface TemporalCandidate {
+  index: number;
+  token: string;
+  /** Letture per il lato della risposta: la forma scritta. */
+  answer: string[];
+  /** Letture per il lato dei dati: tutte le forme in cui si può citare (vuoto se la forma non vale nei dati). */
+  data: string[];
+}
+
+function candidateOf(groups: Record<string, string | undefined>): Omit<TemporalCandidate, 'index' | 'token'> | null {
+  const num = (name: string) => Number(groups[name]);
+  if (groups['instant'] !== undefined) {
+    const second = groups['is'] === undefined ? null : num('is');
+    const wall: WallClock = { year: num('iy'), month: num('im'), day: num('id'), hour: num('ih'), minute: num('imi'), second };
+    if (!validDate(wall.year, wall.month, wall.day) || !validTime(wall.hour, wall.minute, second)) return null;
+    const data = new Set<string>();
+    addWallClock(data, wall);
+    const zone = groups['iz'];
+    if (zone !== undefined) {
+      const epochMs = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, second ?? 0) - zoneOffsetMinutes(zone) * 60_000;
+      addWallClock(data, utcClock(epochMs, second !== null));
+      addWallClock(data, romeClock(epochMs, second !== null));
+    }
+    return { answer: [`@dt:${wall.year}-${pad(wall.month)}-${pad(wall.day)}T${pad(wall.hour)}:${pad(wall.minute)}`], data: [...data] };
+  }
+  const dateCandidate = (year: number, month: number, day: number) => {
+    if (!validDate(year, month, day)) return null;
+    const data = new Set<string>();
+    addDate(data, year, month, day);
+    return { answer: [`@d:${year}-${pad(month)}-${pad(day)}`], data: [...data] };
+  };
+  if (groups['iso'] !== undefined) return dateCandidate(num('sy'), num('sm'), num('sd'));
+  if (groups['dmy'] !== undefined) return dateCandidate(num('ny'), num('nm'), num('nd'));
+  if (groups['wdmy'] !== undefined) return dateCandidate(num('wy'), monthOf(groups['wm'] as string), num('wd'));
+  const dayMonth = (month: number, day: number) =>
+    validDayMonth(month, day) ? { answer: [`@dm:${pad(month)}-${pad(day)}`], data: [`@dm:${pad(month)}-${pad(day)}`] } : null;
+  if (groups['wdm'] !== undefined) return dayMonth(monthOf(groups['vm'] as string), num('vd'));
+  if (groups['dm'] !== undefined) return dayMonth(num('qm'), num('qd'));
+  if (groups['wmy'] !== undefined) {
+    const year = num('uy');
+    const month = monthOf(groups['um'] as string);
+    return { answer: [`@ym:${year}-${pad(month)}`], data: [`@ym:${year}-${pad(month)}`, `@y:${year}`] };
+  }
+  const timeCandidate = (hour: number, minute: number, second: number | null) => {
+    if (!validTime(hour, minute, second)) return null;
+    const data = new Set<string>();
+    addTime(data, hour, minute, second);
+    const answer = second === null ? `@t:${pad(hour)}:${pad(minute)}` : `@t:${pad(hour)}:${pad(minute)}:${pad(second)}`;
+    return { answer: [answer], data: [...data] };
+  };
+  if (groups['time'] !== undefined) return timeCandidate(num('th'), num('tmi'), groups['ts'] === undefined ? null : num('ts'));
+  if (groups['dottime'] !== undefined) return timeCandidate(num('ph'), num('pmi'), null);
+  if (groups['year'] !== undefined) return { answer: [`@y:${groups['year']}`], data: [] };
+  return null;
+}
+
+/** Date e orari scritti in un testo (già senza identificativi), con le letture dei due lati; le forme non valide no. */
+function temporalCandidates(text: string): TemporalCandidate[] {
+  const found: TemporalCandidate[] = [];
+  for (const match of text.matchAll(TEMPORAL_PATTERN)) {
+    const groups = match.groups ?? {};
+    const candidate = candidateOf(groups);
+    if (candidate === null) continue;
+    const form = Object.keys(groups).find((name) => groups[name] !== undefined && FORM_NAMES.has(name)) as string;
+    found.push({ index: match.index ?? 0, token: match[0], answer: candidate.answer, data: DATA_FORMS.has(form) ? candidate.data : [] });
+  }
+  return found;
+}
+
+
+/** Sostituisce i tratti indicati con spazi (stessa lunghezza: gli indici restano validi). */
+function masked(text: string, spans: ReadonlyArray<{ index: number; token: string }>): string {
+  let out = text;
+  for (const span of spans) out = out.slice(0, span.index) + ' '.repeat(span.token.length) + out.slice(span.index + span.token.length);
+  return out;
+}
+
+const numbersIn = (text: string) =>
+  [...text.matchAll(NUMBER_TOKEN)].map((match) => ({ index: match.index ?? 0, token: match[0], readings: numberReadings(match[0]) }));
+
+/**
+ * Numeri scritti in un testo, nell'ordine, con le loro letture; gli identificativi (`withoutIdentifiers`) non contano.
+ *
+ * Con `allowed` (le letture ammesse dei dati, da `numbersOfValue`) una data o un orario scritti come tali che hanno una
+ * lettura temporale ammessa diventano UN elemento con le sole letture temporali, e le loro cifre non si leggono come
+ * numeri sciolti. Una data o un orario senza corrispondenza nei dati restano testo e le loro cifre si leggono come numeri
+ * con la regola di sempre. Senza `allowed` nessuna data è riconosciuta: il risultato è quello di prima della puntata 108.
+ */
+export function extractNumbers(text: string, allowed?: ReadonlySet<string>): Array<{ token: string; readings: string[] }> {
+  const clean = withoutIdentifiers(text);
+  const temporal =
+    allowed === undefined
+      ? []
+      : temporalCandidates(clean)
+          .filter((candidate) => candidate.answer.some((reading) => allowed.has(reading)))
+          .map((candidate) => ({ index: candidate.index, token: candidate.token, readings: candidate.answer }));
+  return [...temporal, ...numbersIn(masked(clean, temporal))]
+    .sort((a, b) => a.index - b.index)
+    .map(({ token, readings }) => ({ token, readings }));
 }
 
 /**
- * Letture ammesse da una stringa dei dati: quelle del testo senza identificativi che c'erano già nel testo intero. Così
- * togliere un identificativo non fa mai nascere un numero nuovo dai pezzi intorno (in «1.550e8400-…» resta fuori «1»,
- * che prima non c'era): i numeri ammessi sono sempre un sottoinsieme di quelli della regola di prima.
+ * Letture ammesse da una stringa dei dati: le letture temporali delle sue date e dei suoi orari, poi i numeri del testo
+ * senza identificativi né date che c'erano già nel testo intero. Così togliere un identificativo o una data non fa mai
+ * nascere un numero nuovo dai pezzi intorno: i numeri ammessi (le letture che non cominciano con `@`) sono sempre un
+ * sottoinsieme di quelli della regola di prima.
  */
 function allowedReadingsOf(text: string): string[] {
-  const stripped = extractNumbers(text).flatMap((found) => found.readings);
-  if (stripped.length === 0) return [];
+  const clean = withoutIdentifiers(text);
+  const temporal = temporalCandidates(clean).filter((candidate) => candidate.data.length > 0);
+  const stripped = numbersIn(masked(clean, temporal)).flatMap((found) => found.readings);
+  const readings = temporal.flatMap((candidate) => candidate.data);
+  if (stripped.length === 0) return readings;
   const before = new Set(numbersIn(text).flatMap((found) => found.readings));
-  return stripped.filter((reading) => before.has(reading));
+  return [...readings, ...stripped.filter((reading) => before.has(reading))];
 }
 
 /**
  * Tutte le letture dei numeri di un valore JSON (stringhe e numeri, a ogni profondità), senza gli identificativi (UUID e
- * impronte, `allowedReadingsOf`). Le chiavi non contano.
+ * impronte) e con le date e gli orari ridotti alle loro letture temporali (`@d:…`, `@t:…`; `allowedReadingsOf`). Le
+ * chiavi non contano. Un numero JSON resta un numero (un anno `2026` scritto come numero è un numero).
  */
 export function numbersOfValue(value: unknown, into: Set<string> = new Set()): Set<string> {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -155,12 +398,12 @@ const isSmallInteger = (reading: string) => /^\d+$/.test(reading) && reading.len
 
 /**
  * Numeri dei testi della risposta che l'ingresso non dà (nessuna lettura in comune), esclusi gli interi da 0 a 10.
- * Restituisce i numeri come scritti dal modello, senza ripetizioni.
+ * Restituisce i numeri come scritti dal modello, senza ripetizioni. Date e orari: `extractNumbers` con `allowed`.
  */
 export function inventedNumbers(texts: readonly string[], allowed: ReadonlySet<string>): string[] {
   const invented = new Set<string>();
   for (const text of texts) {
-    for (const found of extractNumbers(text)) {
+    for (const found of extractNumbers(text, allowed)) {
       if (found.readings.some((reading) => allowed.has(reading) || isSmallInteger(reading))) continue;
       invented.add(found.token);
     }
