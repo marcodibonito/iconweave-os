@@ -30,7 +30,7 @@ import {
 } from '@iconweave/core';
 import { Logger } from '@nestjs/common';
 import { and, type AnyPgColumn, type Database, desc, eq, inArray, lt, or, schema, sql } from '@iconweave/database';
-import type { SleepWitness } from '../system-presence.js';
+import { type SleepWitness, sleptOwnRuns } from '../system-presence.js';
 import {
   extractPdfText,
   type GmailAttachmentRecord,
@@ -249,6 +249,12 @@ export class MailImporter {
     const now = this.clock.now();
     const stale = new Date(now.getTime() - MAIL_RUN_STALE_SECONDS * 1000).toISOString();
     const expired = new Date(now.getTime() - MAIL_QUEUED_EXPIRY_SECONDS * 1000).toISOString();
+    const scope = and(
+      organizationId ? eq(mailRuns.organizationId, organizationId) : undefined,
+      exceptRunId ? sql`${mailRuns.id} <> ${exceptRunId}` : undefined,
+    );
+    // Prima quelle della propria istanza rimaste ferme perché il computer dormiva (puntata 109), poi tutte le altre.
+    const slept = await this.closeSleptOwnRuns(scope, stale, now);
     const rows = await this.db
       .update(mailRuns)
       .set({
@@ -259,14 +265,48 @@ export class MailImporter {
       })
       .where(
         and(
-          organizationId ? eq(mailRuns.organizationId, organizationId) : undefined,
-          exceptRunId ? sql`${mailRuns.id} <> ${exceptRunId}` : undefined,
+          scope,
           or(
             and(eq(mailRuns.status, 'running'), lt(mailRuns.heartbeatAt, stale)),
             and(eq(mailRuns.status, 'queued'), lt(mailRuns.requestedAt, expired)),
           ),
         ),
       )
+      .returning({ id: mailRuns.id });
+    return slept + rows.length;
+  }
+
+  /**
+   * Giro delle letture pianificate (puntata 109), col computer sveglio da abbastanza: chiude `SYSTEM_SLEPT` le esecuzioni
+   * della propria istanza rimaste ferme per un sonno, di tutte le aziende, così il turno non le conta e si riprova. Le
+   * altre non si toccano qui.
+   */
+  async closeSleptRuns(): Promise<number> {
+    const now = this.clock.now();
+    return this.closeSleptOwnRuns(undefined, new Date(now.getTime() - MAIL_RUN_STALE_SECONDS * 1000).toISOString(), now);
+  }
+
+  /**
+   * Esecuzioni della PROPRIA istanza senza segni di vita da oltre la soglia, con un sonno del computer visto dopo l'ultimo
+   * segno di vita (puntata 109): si chiudono `SYSTEM_SLEPT`, che non conta tra i tentativi del turno e non avvisa. Solo
+   * questo processo conosce i suoi sonni: le esecuzioni di un'altra istanza, o senza istanza, restano a `closeAbandoned`
+   * come prima. Compare-and-set su stato, istanza e segno di vita: un'esecuzione che nel frattempo ha battuto non si tocca.
+   */
+  private async closeSleptOwnRuns(scope: ReturnType<typeof and>, stale: string, now: Date): Promise<number> {
+    const instanceId = this.options.workerInstanceId ?? null;
+    const presence = this.options.presence;
+    if (!instanceId || !presence) return 0;
+    const own = and(scope, eq(mailRuns.status, 'running'), eq(mailRuns.workerInstanceId, instanceId), lt(mailRuns.heartbeatAt, stale));
+    const candidates = await this.db.select({ id: mailRuns.id, workerInstanceId: mailRuns.workerInstanceId, heartbeatAt: mailRuns.heartbeatAt }).from(mailRuns).where(own);
+    const slept = sleptOwnRuns(
+      candidates.map((row) => ({ id: row.id, workerInstanceId: row.workerInstanceId, lastSignAt: row.heartbeatAt ? new Date(row.heartbeatAt) : null })),
+      { instanceId, presence },
+    );
+    if (slept.length === 0) return 0;
+    const rows = await this.db
+      .update(mailRuns)
+      .set({ status: 'failed', outcomeCode: 'SYSTEM_SLEPT', message: MESSAGES.SYSTEM_SLEPT, finishedAt: now.toISOString() })
+      .where(and(own, inArray(mailRuns.id, slept.map((row) => row.id))))
       .returning({ id: mailRuns.id });
     return rows.length;
   }

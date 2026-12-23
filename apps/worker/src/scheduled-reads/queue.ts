@@ -57,6 +57,12 @@ export class ScheduledReads {
        * `SYSTEM_AWAKE_MIN_MINUTES`, mai in un risveglio di pochi secondi. Nessuna riga nuova: il giro dopo riprova.
        */
       presence?: PresenceGate;
+      /**
+       * Prima di guardare il turno di un servizio (puntata 109): chiude `SYSTEM_SLEPT` le esecuzioni della propria istanza
+       * rimaste ferme per un sonno del computer (`closeSleptRuns` degli importatori). Senza, un'esecuzione così resterebbe
+       * «in corso» e conterebbe come un tentativo finché un'altra presa in carico non la chiude.
+       */
+      closeSleptRuns?: Partial<Readonly<Record<ScheduledReadService, () => Promise<number>>>>;
     },
   ) {}
 
@@ -68,6 +74,8 @@ export class ScheduledReads {
       const schedule = this.options.schedules[service];
       if (schedule === null) continue;
       try {
+        const slept = (await this.options.closeSleptRuns?.[service]?.()) ?? 0;
+        if (slept > 0) this.options.logger.log(`Letture pianificate: ${SERVICE_LABEL[service]}, ${slept} esecuzioni interrotte dal sonno del computer (SYSTEM_SLEPT)`);
         const turnStartsAt = lastPlannedTurn(schedule, now);
         for (const organizationId of await scheduledReadOrganizations(this.options.db, service)) {
           for (const read of readsOf(service)) await this.read(results, { organizationId, read, turnStartsAt, now });

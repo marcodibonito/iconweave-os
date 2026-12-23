@@ -29,8 +29,8 @@ import {
   planCalendarEvent,
   romeDate,
 } from '@iconweave/core';
-import { and, type CalendarSyncRunRow, type Database, eq, isNotNull, lt, or, schema, sql } from '@iconweave/database';
-import type { SleepWitness } from '../system-presence.js';
+import { and, type CalendarSyncRunRow, type Database, eq, inArray, isNotNull, lt, or, schema, sql } from '@iconweave/database';
+import { type SleepWitness, sleptOwnRuns } from '../system-presence.js';
 import { type GatewayResult, parseCalendarEventLookup, parseCalendarEventsPage, type ToolGateway } from '@iconweave/integrations';
 import { postgresCode } from '../fic/runs.js';
 
@@ -266,6 +266,12 @@ export class CalendarSync {
     const now = this.clock.now();
     const stale = new Date(now.getTime() - CALENDAR_RUN_STALE_SECONDS * 1000).toISOString();
     const expired = new Date(now.getTime() - CALENDAR_QUEUED_EXPIRY_SECONDS * 1000).toISOString();
+    const scope = and(
+      organizationId ? eq(calendarSyncRuns.organizationId, organizationId) : undefined,
+      exceptRunId ? sql`${calendarSyncRuns.id} <> ${exceptRunId}` : undefined,
+    );
+    // Prima quelle della propria istanza rimaste ferme perché il computer dormiva (puntata 109), poi tutte le altre.
+    const slept = await this.closeSleptOwnRuns(scope, stale, now);
     const rows = await this.db
       .update(calendarSyncRuns)
       .set({
@@ -276,14 +282,48 @@ export class CalendarSync {
       })
       .where(
         and(
-          organizationId ? eq(calendarSyncRuns.organizationId, organizationId) : undefined,
-          exceptRunId ? sql`${calendarSyncRuns.id} <> ${exceptRunId}` : undefined,
+          scope,
           or(
             and(eq(calendarSyncRuns.status, 'running'), lt(calendarSyncRuns.heartbeatAt, stale)),
             and(eq(calendarSyncRuns.status, 'queued'), lt(calendarSyncRuns.requestedAt, expired)),
           ),
         ),
       )
+      .returning({ id: calendarSyncRuns.id });
+    return slept + rows.length;
+  }
+
+  /**
+   * Giro delle letture pianificate (puntata 109), col computer sveglio da abbastanza: chiude `SYSTEM_SLEPT` le esecuzioni
+   * della propria istanza rimaste ferme per un sonno, di tutte le aziende, così il turno non le conta e si riprova. Le
+   * altre non si toccano qui.
+   */
+  async closeSleptRuns(): Promise<number> {
+    const now = this.clock.now();
+    return this.closeSleptOwnRuns(undefined, new Date(now.getTime() - CALENDAR_RUN_STALE_SECONDS * 1000).toISOString(), now);
+  }
+
+  /**
+   * Esecuzioni della PROPRIA istanza senza segni di vita da oltre la soglia, con un sonno del computer visto dopo l'ultimo
+   * segno di vita (puntata 109): si chiudono `SYSTEM_SLEPT`, che non conta tra i tentativi del turno e non avvisa. Solo
+   * questo processo conosce i suoi sonni: le esecuzioni di un'altra istanza, o senza istanza, restano a `closeAbandoned`
+   * come prima. Compare-and-set su stato, istanza e segno di vita: un'esecuzione che nel frattempo ha battuto non si tocca.
+   */
+  private async closeSleptOwnRuns(scope: ReturnType<typeof and>, stale: string, now: Date): Promise<number> {
+    const instanceId = this.options.workerInstanceId ?? null;
+    const presence = this.options.presence;
+    if (!instanceId || !presence) return 0;
+    const own = and(scope, eq(calendarSyncRuns.status, 'running'), eq(calendarSyncRuns.workerInstanceId, instanceId), lt(calendarSyncRuns.heartbeatAt, stale));
+    const candidates = await this.db.select({ id: calendarSyncRuns.id, workerInstanceId: calendarSyncRuns.workerInstanceId, heartbeatAt: calendarSyncRuns.heartbeatAt }).from(calendarSyncRuns).where(own);
+    const slept = sleptOwnRuns(
+      candidates.map((row) => ({ id: row.id, workerInstanceId: row.workerInstanceId, lastSignAt: row.heartbeatAt ? new Date(row.heartbeatAt) : null })),
+      { instanceId, presence },
+    );
+    if (slept.length === 0) return 0;
+    const rows = await this.db
+      .update(calendarSyncRuns)
+      .set({ status: 'failed', outcomeCode: 'SYSTEM_SLEPT', message: MESSAGES.SYSTEM_SLEPT, finishedAt: now.toISOString() })
+      .where(and(own, inArray(calendarSyncRuns.id, slept.map((row) => row.id))))
       .returning({ id: calendarSyncRuns.id });
     return rows.length;
   }

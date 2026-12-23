@@ -24,6 +24,7 @@ import {
   claimBackupRun,
   completeBackup,
   createDatabase,
+  type BackupExpiryResult,
   expireBackupRuns,
   failBackupRun,
   findBackupRun,
@@ -38,7 +39,7 @@ import {
   type MigrationJournalEntry,
 } from '@iconweave/database';
 import type { QueueLogger } from '../fic/queue.js';
-import type { SleepWitness } from '../system-presence.js';
+import type { PresenceGate, SleepWitness } from '../system-presence.js';
 import { commandEnv, databaseTarget, pgDumpArgs, pgRestoreArgs, startCommand, urlForDatabase, type DatabaseTarget } from './commands.js';
 import { inspectBackupConfig, type BackupWorkerConfig } from './config.js';
 import { BackupFailure, decryptToFile, encryptToFile, fileSha256 } from './crypto.js';
@@ -69,9 +70,11 @@ export interface BackupRunnerOptions {
   workerInstanceId?: string | null;
   /**
    * Presenza del computer (puntata 107): una copia o una prova non riuscita per un comando o un collegamento interrotto
-   * mentre il computer dormiva si chiude `SYSTEM_SLEPT` (il turno resta dovuto, nessun avviso).
+   * mentre il computer dormiva si chiude `SYSTEM_SLEPT` (il turno resta dovuto, nessun avviso). Dalla puntata 109 anche
+   * il lease scaduto di un'esecuzione della propria istanza durante un sonno, e il giro di scadenza aspetta che il
+   * computer sia sveglio da abbastanza prima di chiuderne una.
    */
-  presence?: SleepWitness;
+  presence?: SleepWitness & PresenceGate;
 }
 
 const configFailure = (issues: readonly BackupConfigIssue[]): BackupErrorCode | null => {
@@ -92,9 +95,15 @@ export class BackupRunner {
     this.target = databaseTarget(options.databaseUrl);
   }
 
-  /** Chiude le esecuzioni rimaste a metà (lease o coda scaduti). */
-  async expire(): Promise<{ leaseExpired: number; queueExpired: number }> {
-    return expireBackupRuns(this.options.db, this.clock.now());
+  /**
+   * Chiude le esecuzioni rimaste a metà (lease o coda scaduti). Quelle di questa istanza col lease scaduto aspettano che il
+   * computer sia sveglio da abbastanza e, se un sonno è caduto dopo l'ultimo rinnovo, si chiudono `SYSTEM_SLEPT` (puntata 109).
+   */
+  async expire(): Promise<BackupExpiryResult> {
+    const id = this.options.workerInstanceId ?? null;
+    const presence = this.options.presence;
+    const own = id && presence ? { id, hold: !presence.awakeEnough(), sleptAfter: (instant: Date) => presence.sleptAfter(instant) } : null;
+    return expireBackupRuns(this.options.db, this.clock.now(), own);
   }
 
   async run(job: BackupJob): Promise<BackupRunOutcome> {

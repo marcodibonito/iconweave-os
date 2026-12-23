@@ -227,3 +227,30 @@ describe('istanza persa (crash)', () => {
     await survivor.stop();
   });
 });
+
+describe('sonno lungo della propria istanza (puntata 109)', () => {
+  it('al risveglio il proprio battito è vecchio, ma l\'istanza non dichiara perse le sue esecuzioni; un worker riavviato sì', async () => {
+    const sleeper = monitor();
+    const mine = await sleeper.register();
+    const runId = await queueRun(bench, bench.orgA, bench.userA);
+    const at = bench.clock.now().toISOString();
+    await bench.db.execute(sql`update import_runs set status = 'running', started_at = ${at}::timestamptz, heartbeat_at = ${at}::timestamptz,
+      window_from = '2025-01-01', executor = 'worker-prova', worker_instance_id = ${mine} where id = ${runId}`);
+    // il computer dorme 20 minuti: nessun battito; al risveglio il giro di controllo scatta prima del battito
+    bench.clock.advance(20 * 60_000);
+    const own = await sleeper.sweep();
+    expect(own?.imports).toBe(0);
+    const [row] = await bench.db.execute<{ status: string }>(sql`select status from import_runs where id = ${runId}`);
+    expect(row?.status).toBe('running');
+    expect(await sleeper.beat()).toBe(true);
+    // senza il battito (per esempio il processo è stato davvero ucciso nel sonno), un worker nuovo la chiude WORKER_LOST
+    bench.clock.advance(61_000);
+    const restarted = monitor();
+    await restarted.register();
+    expect((await restarted.sweep())?.imports).toBe(1);
+    const [closed] = await bench.db.execute<{ outcome_code: string }>(sql`select outcome_code from import_runs where id = ${runId}`);
+    expect(closed?.outcome_code).toBe('WORKER_LOST');
+    await sleeper.stop();
+    await restarted.stop();
+  });
+});

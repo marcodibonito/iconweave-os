@@ -1,5 +1,5 @@
 import type { MailPurpose, ScheduledReadService } from '@iconweave/contracts';
-import { enqueueCalendarSyncRun, enqueueDueRead, readFailedReads, readLastSucceededReads, sql } from '@iconweave/database';
+import { enqueueCalendarSyncRun, enqueueDueRead, readFailedReads, readLastSucceededReads, registerWorkerInstance, sql } from '@iconweave/database';
 import { FakeFattureInCloud, FakeGmail, FakeGoogleCalendar } from '@iconweave/integrations/testing';
 import { PgBoss } from 'pg-boss';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -491,6 +491,165 @@ describe('sonno del computer (puntata 107)', () => {
     expect(await alerts()).toEqual([]);
     await insert('2026-11-14T08:32:00Z', 'SERVER_ERROR');
     expect(await alerts()).toEqual(['SERVER_ERROR']);
+  });
+});
+
+describe('sonno lungo (puntata 109)', () => {
+  // Il sonno è così lungo che l'esecuzione resta «in corso» senza segni di vita oltre la soglia (240 s) e la chiude un'altra
+  // strada prima che finisca da sola. Se l'esecuzione è della PROPRIA istanza e un sonno visto cade dopo il suo ultimo
+  // segno di vita ⇒ `SYSTEM_SLEPT`; altrimenti i codici di prima.
+  let presence: FakePresence;
+  let mine: string;
+  let other: string;
+  const alerts = async () => (await readFailedReads(bench.db, { organizationId: org, cutoff: '2026-11-01T00:00:00Z' })).map((row) => row.outcomeCode);
+  const register = async () => (await registerWorkerInstance(bench.db, { now: bench.clock.now(), codeVersion: null, hostHash: null })).id;
+  const withPresence = (schedules: ReadSchedules) =>
+    new ScheduledReads({
+      db: bench.db,
+      schedules,
+      send: {
+        fatture_in_cloud: async (_tx, job) => void jobs.push({ service: 'fatture_in_cloud', ...job }),
+        mail: async (_tx, job) => void jobs.push({ service: 'mail', ...job }),
+        calendar: async (_tx, job) => void jobs.push({ service: 'calendar', ...job }),
+      },
+      logger: { log: () => undefined, warn: (message) => void warnings.push(message) },
+      presence,
+      closeSleptRuns: {
+        fatture_in_cloud: () => setup.fic.importer.closeSleptRuns(),
+        mail: () => setup.mail.importer.closeSleptRuns(),
+        calendar: () => setup.calendar.sync.closeSleptRuns(),
+      },
+    });
+  const fic = () => withPresence(only('fatture_in_cloud'));
+  /** Il computer dorme `minutes` minuti adesso: la presenza lo vede, l'orologio va avanti. */
+  const sleepFor = (value: number) => {
+    const from = bench.clock.now();
+    minutes(value);
+    presence.sleeps.push({ from: new Date(from.getTime() + 5_000), to: bench.clock.now() });
+  };
+  /** Il lavoro accodato dal giro viene preso in carico da `instance` (come fa `claim`), poi il processo si addormenta. */
+  const takeFic = async (instance: string) => {
+    const [job] = jobs.splice(0);
+    const now = bench.clock.now().toISOString();
+    await bench.db.execute(sql`update import_runs set status = 'running', started_at = ${now}::timestamptz, heartbeat_at = ${now}::timestamptz,
+      window_from = '2025-01-01', executor = 'worker-prova', worker_instance_id = ${instance} where id = ${job?.runId}`);
+    return job?.runId as string;
+  };
+  const outcome = async (table: string, id: string) =>
+    (await bench.db.execute<{ status: string; outcome_code: string | null; message: string | null }>(
+      sql`select status, outcome_code, message from ${sql.identifier(table)} where id = ${id}`,
+    ))[0];
+
+  beforeEach(async () => {
+    presence = new FakePresence();
+    mine = await register();
+    other = await register();
+    setup.fic = importerFor(bench, { service: setup.fic.service, presence, workerInstanceId: mine });
+    setup.mail = mailImporterFor(bench, { service: setup.mail.service, presence, workerInstanceId: mine });
+    setup.calendar = calendarSyncFor(bench, { service: setup.calendar.service, presence, workerInstanceId: mine });
+    await grantFicReads(bench, org, user);
+    await readByHand('fatture_in_cloud');
+    bench.clock.set('2026-11-14T08:00:00.000Z');
+  });
+
+  it('terzo tentativo fermo per un sonno di 20 minuti ⇒ SYSTEM_SLEPT, non conta, nessun avviso, il turno si riprova da sveglio', async () => {
+    down.add('fatture_in_cloud');
+    for (let i = 0; i < 2; i++) {
+      expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+      expect(await work()).toEqual(['fatture_in_cloud:failed:NETWORK']);
+      minutes(15);
+    }
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    const stuck = await takeFic(mine);
+    down.clear();
+    sleepFor(20);
+    // al risveglio breve il giro non tocca nulla
+    presence.awake = false;
+    expect(await tick(fic())).toEqual([]);
+    expect((await outcome('import_runs', stuck))?.status).toBe('running');
+    // sveglio da abbastanza: l'esecuzione ferma si chiude SYSTEM_SLEPT e non è il terzo tentativo
+    presence.awake = true;
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    expect(await outcome('import_runs', stuck)).toMatchObject({ status: 'failed', outcome_code: 'SYSTEM_SLEPT', message: expect.stringMatching(/sonno del computer/) });
+    expect(await work()).toEqual(['fatture_in_cloud:completed']);
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:done']);
+    expect(await alerts()).toEqual([]);
+  });
+
+  it('stessa esecuzione ferma senza un sonno visto ⇒ conta come tentativo, e la chiude la presa in carico INTERNAL come prima', async () => {
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    const stuck = await takeFic(mine);
+    minutes(15);
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    expect(await work()).toEqual(['fatture_in_cloud:completed']);
+    expect((await outcome('import_runs', stuck))?.outcome_code).toBe('INTERNAL');
+  });
+
+  it('un sonno finito prima dell\'ultimo segno di vita non spiega nulla ⇒ INTERNAL', async () => {
+    sleepFor(20);
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    const stuck = await takeFic(mine);
+    minutes(15);
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    await work();
+    expect((await outcome('import_runs', stuck))?.outcome_code).toBe('INTERNAL');
+  });
+
+  it('esecuzione di un\'altra istanza, anche con un sonno visto ⇒ INTERNAL come prima: dei suoi sonni non si sa nulla', async () => {
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    const stuck = await takeFic(other);
+    sleepFor(20);
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    expect((await outcome('import_runs', stuck))?.status).toBe('running');
+    await work();
+    expect((await outcome('import_runs', stuck))?.outcome_code).toBe('INTERNAL');
+  });
+
+  it('worker riavviato davvero (istanza nuova, senza i sonni di prima) ⇒ INTERNAL alla presa in carico', async () => {
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    const stuck = await takeFic(mine);
+    sleepFor(20);
+    // il processo nuovo ha un'altra istanza e una presenza appena nata
+    const restarted = await register();
+    presence = new FakePresence();
+    setup.fic = importerFor(bench, { service: setup.fic.service, presence, workerInstanceId: restarted });
+    expect(await setup.fic.importer.closeAbandoned(null)).toBe(1);
+    expect((await outcome('import_runs', stuck))?.outcome_code).toBe('INTERNAL');
+  });
+
+  it('a mano, la presa in carico della nuova chiude SYSTEM_SLEPT quella ferma della propria istanza', async () => {
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    const stuck = await takeFic(mine);
+    sleepFor(20);
+    expect((await readByHand('fatture_in_cloud'))?.status).toBe('completed');
+    expect((await outcome('import_runs', stuck))?.outcome_code).toBe('SYSTEM_SLEPT');
+    expect(await alerts()).toEqual([]);
+  });
+
+  it('posta e calendario: stessa regola, con compare-and-set sul segno di vita', async () => {
+    await grantMailReads(bench, org, user);
+    await grantCalendar(bench, org, user);
+    const now = bench.clock.now().toISOString();
+    const mailRun = await queueMailRun(bench, org, 'leads', user);
+    await bench.db.execute(sql`update mail_runs set status = 'running', started_at = ${now}::timestamptz, heartbeat_at = ${now}::timestamptz,
+      window_from = ${now}::timestamptz - interval '1 day', window_to = ${now}::timestamptz, scan_before = ${now}::timestamptz,
+      executor = 'worker-prova', worker_instance_id = ${mine} where id = ${mailRun}`);
+    const calendarRun = await queueCalendarRun(bench, org, user);
+    await bench.db.execute(sql`update calendar_sync_runs set status = 'running', started_at = ${now}::timestamptz, heartbeat_at = ${now}::timestamptz,
+      executor = 'worker-prova', worker_instance_id = ${mine} where id = ${calendarRun}`);
+    sleepFor(20);
+    // la lettura della posta batte appena prima del giro: è viva, non si tocca
+    await bench.db.execute(sql`update mail_runs set heartbeat_at = ${bench.clock.now().toISOString()}::timestamptz where id = ${mailRun}`);
+    expect(await setup.mail.importer.closeSleptRuns()).toBe(0);
+    expect((await outcome('mail_runs', mailRun))?.status).toBe('running');
+    expect(await setup.calendar.sync.closeSleptRuns()).toBe(1);
+    expect(await outcome('calendar_sync_runs', calendarRun)).toMatchObject({ status: 'failed', outcome_code: 'SYSTEM_SLEPT', message: expect.stringMatching(/sonno del computer/) });
+    // poi la posta si ferma davvero, dopo il sonno e senza un altro: alla presa in carico dopo, INTERNAL
+    minutes(5);
+    expect(await setup.mail.importer.closeSleptRuns()).toBe(0);
+    expect(await setup.mail.importer.closeAbandoned(org)).toBe(1);
+    expect((await outcome('mail_runs', mailRun))?.outcome_code).toBe('INTERNAL');
+    expect(await alerts()).toEqual(['INTERNAL']);
   });
 });
 

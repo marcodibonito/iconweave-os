@@ -8,8 +8,11 @@ import {
   SYSTEM_AWAKE_MIN_MINUTES,
   SYSTEM_PRESENCE_TICK_SECONDS,
   SYSTEM_SLEEP_GAP_SECONDS,
+  sleptAfterInstant,
   sleptBetween,
+  sleptBetweenInstants,
   sleptSince,
+  SYSTEM_PRESENCE_MAX_SLEEPS,
   type SystemPresenceState,
 } from '../src/index.js';
 
@@ -99,5 +102,49 @@ describe('presenza del computer', () => {
     const woke = ticks(observePresence(ticks(null, 0, 60), both(2000)), 2015, 2300)!;
     const mark = presenceMark(woke, both(2300));
     expect(sleptSince(mark, ticks(woke, 2315, 2400), both(2400))).toBe(false);
+  });
+});
+
+describe('sonni ricordati (puntata 109)', () => {
+  it('ogni sonno visto si ricorda con inizio e fine; al più 100, i più vecchi si dimenticano', () => {
+    let state = ticks(null, 0, 60);
+    state = observePresence(state, both(60 + 20 * 60));
+    expect(state.recentSleeps).toEqual([{ fromMs: T0 + 60_000, toMs: T0 + (60 + 1200) * 1000 }]);
+    let at = 60 + 1200;
+    for (let i = 0; i < SYSTEM_PRESENCE_MAX_SLEEPS + 5; i++) {
+      at += 15;
+      state = observePresence(state, both(at));
+      at += 600;
+      state = observePresence(state, both(at));
+    }
+    expect(state.recentSleeps).toHaveLength(SYSTEM_PRESENCE_MAX_SLEEPS);
+    expect(state.sleeps).toBe(SYSTEM_PRESENCE_MAX_SLEEPS + 6);
+    expect(state.recentSleeps[0]?.fromMs).toBeGreaterThan(T0 + 60_000);
+  });
+
+  it('un orologio tornato indietro di molto si ricorda con gli estremi in ordine', () => {
+    const state = observePresence(ticks(null, 0, 300), both(300 - 3600));
+    expect(state.recentSleeps).toEqual([{ fromMs: T0 + (300 - 3600) * 1000, toMs: T0 + 300_000 }]);
+  });
+
+  it('sleptBetweenInstants: un sonno anche solo in parte nell\'intervallo conta, uno finito prima o cominciato dopo no', () => {
+    const spans = [{ fromMs: 100, toMs: 200 }];
+    expect(sleptBetweenInstants(spans, 150, 1000)).toBe(true);
+    expect(sleptBetweenInstants(spans, 50, 120)).toBe(true);
+    expect(sleptBetweenInstants(spans, 200, 1000)).toBe(false);
+    expect(sleptBetweenInstants(spans, 0, 100)).toBe(false);
+    expect(sleptBetweenInstants([], 0, 1000)).toBe(false);
+  });
+
+  it('sleptAfterInstant: dopo l\'ultimo segno di vita sì, prima no; buco non ancora campionato sì; senza campioni no', () => {
+    const before = ticks(null, 0, 300)!;
+    const slept = ticks(observePresence(before, both(300 + 1200)), 1515, 1800)!;
+    expect(sleptAfterInstant(slept, T0 + 200_000, both(1800))).toBe(true);
+    // segno di vita scritto dopo il risveglio: il sonno è prima
+    expect(sleptAfterInstant(slept, T0 + 1600_000, both(1800))).toBe(false);
+    // il buco dall'ultimo campione a adesso vale già
+    expect(sleptAfterInstant(before, T0 + 200_000, both(300 + 1200))).toBe(true);
+    expect(sleptAfterInstant(before, T0 + 200_000, both(310))).toBe(false);
+    expect(sleptAfterInstant(null, T0, both(5000))).toBe(false);
   });
 });

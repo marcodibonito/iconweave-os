@@ -25,6 +25,11 @@ export const SYSTEM_SLEEP_GAP_SECONDS = 60;
  * risveglio del sistema. Valore proposto, non approvato. Le richieste a mano non aspettano mai.
  */
 export const SYSTEM_AWAKE_MIN_MINUTES = 3;
+/**
+ * Sonni ricordati (puntata 109): gli ultimi, con inizio e fine d'orologio. Bastano largamente per le esecuzioni in corso
+ * (una lettura dura minuti, un sonno ogni ~17 minuti al più); oltre, i più vecchi si dimenticano. Scelta tecnica.
+ */
+export const SYSTEM_PRESENCE_MAX_SLEEPS = 100;
 
 /** Un campione. `monoMs` null: orologio monotono non disponibile (per esempio un orario passato da chi chiama). */
 export interface PresenceSample {
@@ -39,6 +44,17 @@ export interface SystemPresenceState {
   last: PresenceSample;
   /** Sonni visti finora: serve a dire se ce n'è stato uno dopo un istante. */
   sleeps: number;
+  /** Gli ultimi sonni visti, dal più vecchio, al più `SYSTEM_PRESENCE_MAX_SLEEPS` (puntata 109). */
+  recentSleeps: readonly SleepSpan[];
+}
+
+/**
+ * Un sonno visto: dall'ultimo campione prima del buco al primo dopo (ore d'orologio). Il computer dormiva da qualche parte
+ * in mezzo; un orologio tornato indietro si ricorda con gli estremi in ordine.
+ */
+export interface SleepSpan {
+  fromMs: number;
+  toMs: number;
 }
 
 const GAP_MS = SYSTEM_SLEEP_GAP_SECONDS * 1000;
@@ -53,8 +69,12 @@ export function sleptBetween(previous: PresenceSample, next: PresenceSample): bo
 
 /** Aggiunge un campione. Un campione appena precedente all'ultimo (meno della soglia) non cambia nulla. */
 export function observePresence(state: SystemPresenceState | null, sample: PresenceSample): SystemPresenceState {
-  if (state === null) return { awakeSinceMs: sample.wallMs, last: sample, sleeps: 0 };
-  if (sleptBetween(state.last, sample)) return { awakeSinceMs: sample.wallMs, last: sample, sleeps: state.sleeps + 1 };
+  if (state === null) return { awakeSinceMs: sample.wallMs, last: sample, sleeps: 0, recentSleeps: [] };
+  if (sleptBetween(state.last, sample)) {
+    const span: SleepSpan = { fromMs: Math.min(state.last.wallMs, sample.wallMs), toMs: Math.max(state.last.wallMs, sample.wallMs) };
+    const recentSleeps = [...state.recentSleeps, span].slice(-SYSTEM_PRESENCE_MAX_SLEEPS);
+    return { awakeSinceMs: sample.wallMs, last: sample, sleeps: state.sleeps + 1, recentSleeps };
+  }
   if (sample.wallMs < state.last.wallMs) return state;
   return { ...state, last: sample };
 }
@@ -88,4 +108,24 @@ export function sleptSince(mark: PresenceMark, state: SystemPresenceState | null
   if (state !== null && (state.sleeps > mark.sleeps || sleptBetween(state.last, now))) return true;
   if (mark.at.monoMs === null || now.monoMs === null) return false;
   return now.wallMs - mark.at.wallMs - (now.monoMs - mark.at.monoMs) > GAP_MS;
+}
+
+/**
+ * Un sonno ricordato cade fra due istanti d'orologio (anche solo in parte)? Regola pura (puntata 109). Uno estremo
+ * uguale non basta: un sonno finito proprio all'istante `fromMs` è prima, non dopo.
+ */
+export function sleptBetweenInstants(sleeps: readonly SleepSpan[], fromMs: number, toMs: number): boolean {
+  return sleeps.some((span) => span.toMs > fromMs && span.fromMs < toMs);
+}
+
+/**
+ * Il computer ha dormito dopo l'istante `instantMs` (un'ora scritta da questo stesso processo, per esempio l'ultimo segno
+ * di vita di un'esecuzione)? Sì se un sonno ricordato finisce dopo l'istante o se c'è un buco non ancora campionato
+ * dall'ultimo campione a adesso. I sonni dimenticati (oltre `SYSTEM_PRESENCE_MAX_SLEEPS`) non contano: senza la prova
+ * risponde no, mai indovinare. Senza campioni, no.
+ */
+export function sleptAfterInstant(state: SystemPresenceState | null, instantMs: number, now: PresenceSample): boolean {
+  if (state === null) return false;
+  if (sleptBetween(state.last, now) && now.wallMs > instantMs) return true;
+  return sleptBetweenInstants(state.recentSleeps, instantMs, Math.max(now.wallMs, state.last.wallMs));
 }
