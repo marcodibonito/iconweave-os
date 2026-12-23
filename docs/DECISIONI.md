@@ -978,6 +978,19 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Numeri e orari nel controllo dei numeri inventati (23 dicembre 2026)
+
+Stato: realizzata (puntata 108); nessuna migrazione.
+
+- **Contesto.** Il controllo `INVENTED_NUMBER` prendeva per ammesse le cifre di date e istanti dei dati inviati ai modelli:
+  un «37%» inventato passava se un orario conteneva 37.
+- **Decisione.** Date e istanti dei dati danno solo letture di data e d'ora (UTC, Europe/Rome e come scritti). Una data o
+  un orario della risposta valgono come tali solo se combaciano con una di quelle letture; ogni altro numero si confronta
+  solo con i numeri veri. I numeri ammessi restano un sottoinsieme di quelli di prima.
+- **Accettazione nuova.** Un'ora o una data dei dati citate come tali (anche l'ora di Roma) non sono più segnalate.
+- **Conseguenze.** I controlli salvati non cambiano; il riscontro dell'audit del CEO e i controlli del confronto, ricalcolati
+  alla lettura, possono cambiare nei due sensi per i rapporti già scritti.
+
 ## Sonno del computer (23 dicembre 2026)
 
 Stato: realizzata (puntata 107); migrazione 0085.

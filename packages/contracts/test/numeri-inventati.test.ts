@@ -23,6 +23,7 @@ import {
   initiativeDossierAmountClaims,
   inventedNumbers,
   inventedNumbersAgainstFacts,
+  isTemporalReading,
   type LeadQualificationReportOutput,
   type MailTriageReportOutput,
   numberReadings,
@@ -97,7 +98,7 @@ describe('identificativi tolti prima di cercare i numeri', () => {
     expect(allowed.has('2026')).toBe(false);
   });
 
-  it('date ISO, ore, importi, percentuali e conteggi restano ammessi come prima', () => {
+  it('importi, percentuali e conteggi restano ammessi come prima; date e ore danno solo letture temporali (puntata 108)', () => {
     const facts = {
       today: '2026-12-03',
       at: '2026-12-03T07:30:00.000Z',
@@ -108,10 +109,10 @@ describe('identificativi tolti prima di cercare i numeri', () => {
       days: 15.5,
       text: 'Scadenza il 15/12/2026, 3 rate da 1.830,00 €',
     };
-    expect([...numbersOfValue(facts)].sort()).toEqual([...legacyNumbersOfValue(facts)].sort());
-    for (const reading of ['2026', '12', '3', '30', '19', '1234.56', '7660', '18000', '0.92', '31.2', '47', '15.5', '1830']) {
-      expect(numbersOfValue(facts).has(reading), reading).toBe(true);
-    }
+    const numbers = [...numbersOfValue(facts)].filter((reading) => !isTemporalReading(reading));
+    expect(numbers.sort()).toEqual(['1234.56', '7660', '18000', '0.92', '31.2', '47', '15.5', '3', '1830'].sort());
+    for (const reading of numbers) expect(legacyNumbersOfValue(facts).has(reading), reading).toBe(true);
+    for (const reading of ['@d:2026-12-03', '@t:07:30', '@t:08:30', '@t:19:00', '@d:2026-12-15']) expect(numbersOfValue(facts).has(reading), reading).toBe(true);
   });
 
   it('nessun allentamento: i numeri ammessi sono sempre un sottoinsieme di quelli di prima', () => {
@@ -128,7 +129,10 @@ describe('identificativi tolti prima di cercare i numeri', () => {
     ];
     for (const sample of samples) {
       const legacy = legacyNumbersOfValue(sample);
-      for (const reading of numbersOfValue(sample)) expect(legacy.has(reading), `${JSON.stringify(sample)} ⇒ ${reading}`).toBe(true);
+      for (const reading of numbersOfValue(sample)) {
+        if (isTemporalReading(reading)) continue; // una data non è un numero (puntata 108)
+        expect(legacy.has(reading), `${JSON.stringify(sample)} ⇒ ${reading}`).toBe(true);
+      }
     }
     // Togliere l'identificativo non fa nascere un numero dai pezzi intorno: «1.<uuid>» prima dava 1450 e 1.45, mai 1.
     expect(numbersOfValue(`1.${MIXED_UUIDS[1]}`).has('1')).toBe(false);

@@ -319,7 +319,7 @@ export function inventedNumbersAgainstFacts(texts: readonly string[], facts: unk
   for (const length of arrayLengths(outputLists)) allowed.add(length);
   const invented = new Set<string>();
   for (const text of texts) {
-    for (const found of extractNumbers(text)) {
+    for (const found of extractNumbers(text, allowed)) {
       if (found.readings.some((reading) => allowed.has(reading))) continue;
       invented.add(found.token);
     }

@@ -135,5 +135,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 105 | Il CEO chiede di pagare | [it](it/puntata-105-proposte-del-ceo.md) | [en](en/episode-105-ceo-proposals.md) | Scritta |
 | 106 | La chiamata che non finisce mai | [it](it/puntata-106-chiamate-aperte.md) | [en](en/episode-106-open-calls.md) | Scritta |
 | 107 | Il Mac che dorme a metà | [it](it/puntata-107-sonno-del-mac.md) | [en](en/episode-107-mac-sleep.md) | Scritta |
+| 108 | Il 37 che viene da un orario | [it](it/puntata-108-numeri-e-orari.md) | [en](en/episode-108-numbers-and-times.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.
