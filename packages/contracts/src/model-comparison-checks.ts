@@ -227,8 +227,21 @@ const ROME_CLOCK = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
-function romeClock(epochMs: number, withSeconds: boolean): WallClock {
+/** Ore di Roma già calcolate, per istante: `formatToParts` è la parte cara. Tetto fisso, svuotata quando è piena. */
+const ROME_CACHE = new Map<number, Readonly<Record<string, string>>>();
+const ROME_CACHE_MAX = 10_000;
+
+function romeParts(epochMs: number): Readonly<Record<string, string>> {
+  const cached = ROME_CACHE.get(epochMs);
+  if (cached) return cached;
   const parts = Object.fromEntries(ROME_CLOCK.formatToParts(new Date(epochMs)).map((part) => [part.type, part.value]));
+  if (ROME_CACHE.size >= ROME_CACHE_MAX) ROME_CACHE.clear();
+  ROME_CACHE.set(epochMs, parts);
+  return parts;
+}
+
+function romeClock(epochMs: number, withSeconds: boolean): WallClock {
+  const parts = romeParts(epochMs);
   return {
     year: Number(parts['year']),
     month: Number(parts['month']),
@@ -315,8 +328,16 @@ function candidateOf(groups: Record<string, string | undefined>): Omit<TemporalC
   return null;
 }
 
+/**
+ * Uscita rapida, senza cambiare l'esito: ogni forma riconosciuta ha una cifra attaccata a `-`, `/`, `:` o `.`, oppure una
+ * cifra e il nome di un mese separati da uno spazio, oppure (l'anno da solo) quattro cifre da 1900 a 2099. Un testo che
+ * non ha nulla di questo non ha date né orari, e la ricerca completa (con i suoi lookbehind) non si fa.
+ */
+const TEMPORAL_HINT = new RegExp(String.raw`\d[-/:.]|\d${SPACE}(?:${MONTHS})|(?:${MONTHS})${SPACE}\d|(?<!\d)(?:19|20)\d{2}(?!\d)`, 'iu');
+
 /** Date e orari scritti in un testo (già senza identificativi), con le letture dei due lati; le forme non valide no. */
 function temporalCandidates(text: string): TemporalCandidate[] {
+  if (!TEMPORAL_HINT.test(text)) return [];
   const found: TemporalCandidate[] = [];
   for (const match of text.matchAll(TEMPORAL_PATTERN)) {
     const groups = match.groups ?? {};
@@ -369,6 +390,8 @@ export function extractNumbers(text: string, allowed?: ReadonlySet<string>): Arr
 function allowedReadingsOf(text: string): string[] {
   const clean = withoutIdentifiers(text);
   const temporal = temporalCandidates(clean).filter((candidate) => candidate.data.length > 0);
+  // Nulla da togliere: i numeri sono quelli del testo intero, senza bisogno del confronto con la regola di prima.
+  if (temporal.length === 0 && clean === text) return numbersIn(text).flatMap((found) => found.readings);
   const stripped = numbersIn(masked(clean, temporal)).flatMap((found) => found.readings);
   const readings = temporal.flatMap((candidate) => candidate.data);
   if (stripped.length === 0) return readings;
