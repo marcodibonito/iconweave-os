@@ -18,6 +18,7 @@ import {
   type BackupConfigIssue,
   type BackupErrorCode,
   type BackupRestoreCheck,
+  backupFailureCode,
 } from '@iconweave/core';
 import {
   claimBackupRun,
@@ -37,6 +38,7 @@ import {
   type MigrationJournalEntry,
 } from '@iconweave/database';
 import type { QueueLogger } from '../fic/queue.js';
+import type { SleepWitness } from '../system-presence.js';
 import { commandEnv, databaseTarget, pgDumpArgs, pgRestoreArgs, startCommand, urlForDatabase, type DatabaseTarget } from './commands.js';
 import { inspectBackupConfig, type BackupWorkerConfig } from './config.js';
 import { BackupFailure, decryptToFile, encryptToFile, fileSha256 } from './crypto.js';
@@ -65,6 +67,11 @@ export interface BackupRunnerOptions {
   env?: NodeJS.ProcessEnv;
   /** Istanza del worker registrata all'avvio (migrazione 0063): l'esecuzione presa la porta con sé. */
   workerInstanceId?: string | null;
+  /**
+   * Presenza del computer (puntata 107): una copia o una prova non riuscita per un comando o un collegamento interrotto
+   * mentre il computer dormiva si chiude `SYSTEM_SLEPT` (il turno resta dovuto, nessun avviso).
+   */
+  presence?: SleepWitness;
 }
 
 const configFailure = (issues: readonly BackupConfigIssue[]): BackupErrorCode | null => {
@@ -99,6 +106,7 @@ export class BackupRunner {
       workerInstanceId: this.options.workerInstanceId ?? null,
     });
     if (!claimed) return { status: 'skipped' };
+    const mark = this.options.presence?.mark();
     const renew = setInterval(() => {
       renewBackupLease(db, { organizationId: job.organizationId, runId: job.runId, now: this.clock.now() }).catch(() => undefined);
     }, this.options.leaseRenewMs ?? BACKUP_LEASE_RENEW_SECONDS * 1000);
@@ -116,7 +124,8 @@ export class BackupRunner {
       logger.log(`Backup: prova di ripristino ${claimed.id} ${passed ? 'riuscita' : 'non riuscita (CHECK_FAILED)'}`);
       return passed ? { status: 'completed' } : { status: 'failed', errorCode: 'CHECK_FAILED' };
     } catch (error) {
-      const code: BackupErrorCode = error instanceof BackupFailure ? error.code : claimed.kind === 'backup' ? 'DUMP_FAILED' : 'RESTORE_FAILED';
+      const failure: BackupErrorCode = error instanceof BackupFailure ? error.code : claimed.kind === 'backup' ? 'DUMP_FAILED' : 'RESTORE_FAILED';
+      const code = backupFailureCode(failure, mark !== undefined && this.options.presence!.sleptSince(mark));
       await failBackupRun(db, { organizationId: job.organizationId, runId: job.runId, now: this.clock.now(), errorCode: code });
       logger.warn(`Backup: ${claimed.kind === 'backup' ? 'copia' : 'prova di ripristino'} ${claimed.id} non riuscita (${code})`);
       return { status: 'failed', errorCode: code };

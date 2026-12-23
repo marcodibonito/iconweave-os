@@ -42,12 +42,13 @@ import { fileSizeText } from '../lib/outbound-email-labels';
 import { formatDate, formatDateTime } from '../lib/format';
 import { ActionForm, CheckboxField, FormActions, type ServerFormAction, SubmitButton, TextAreaField, TextField } from './form';
 import { buttonClass, DataList, Notice, Pill, type PillTone } from './ui';
+import { isSystemSlept, systemSleptText } from '../lib/system-sleep-labels';
 
 function cx(...names: Array<string | false | null | undefined>): string {
   return names.filter(Boolean).join(' ');
 }
 
-export function BackupStatusPill({ run }: { run: Pick<BackupRunResponse, 'kind' | 'status' | 'passed'> }) {
+export function BackupStatusPill({ run }: { run: Pick<BackupRunResponse, 'kind' | 'status' | 'passed'> & { errorCode?: string | null } }) {
   const label = backupStatusLabel(run);
   return <Pill tone={label.tone}>{label.label}</Pill>;
 }
@@ -398,7 +399,7 @@ export function BackupRunDetailView({ run }: { run: BackupRunDetailResponse }) {
   return (
     <div className="grid">
       <div className="span-12">
-        {error && <Notice tone="error">{error}</Notice>}
+        {error && <Notice tone={isSystemSlept(run.errorCode) ? 'info' : 'error'}>{isSystemSlept(run.errorCode) ? systemSleptText(run.origin) : error}</Notice>}
         <DataList
           items={[
             { label: 'Tipo', value: BACKUP_KIND[run.kind] },

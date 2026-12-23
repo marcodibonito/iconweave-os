@@ -72,6 +72,8 @@ const RUN_NEUTRAL = {
   INTERNAL: 'neutral',
   WORKER_STOPPED: 'neutral',
   WORKER_LOST: 'neutral',
+  // interrotta dal sonno del computer (puntata 107): non dice nulla sulle credenziali
+  SYSTEM_SLEPT: 'neutral',
 } as const satisfies Record<string, ConnectionFailureEffect>;
 
 export const CALENDAR_OUTCOME_EFFECT: Readonly<Record<CalendarOutcomeCode, ConnectionFailureEffect>> = Object.freeze({

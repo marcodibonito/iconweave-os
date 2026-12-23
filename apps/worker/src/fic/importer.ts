@@ -8,7 +8,9 @@ import {
   FIC_RESOURCE,
   FIC_RUN_STALE_SECONDS,
   type FicImportJob,
+  IMPORT_FAILURE_EFFECT,
   type ImportCounts,
+  sleepAwareOutcome,
   type ImportOutcomeCode,
   type ImportWarning,
 } from '@iconweave/contracts';
@@ -38,6 +40,7 @@ import {
   sql,
   syncDerivedDeadline,
 } from '@iconweave/database';
+import type { SleepWitness } from '../system-presence.js';
 import {
   documentRef,
   type FicDirection,
@@ -161,6 +164,9 @@ const MESSAGES: Record<ImportOutcomeCode, string> = {
   INTERNAL: "Errore interno del worker durante l'importazione: i documenti già scritti restano, riprova.",
   WORKER_STOPPED: 'Importazione interrotta: il worker si è fermato durante il lavoro. Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
   WORKER_LOST: 'Importazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+  SYSTEM_SLEPT:
+    'Importazione interrotta dal sonno del computer: se era pianificata si riprova da sola appena il computer è sveglio, ' +
+    'altrimenti chiedila di nuovo. I documenti già scritti restano.',
 };
 
 const PROVIDER_CODES = new Set<ImportOutcomeCode>([
@@ -212,6 +218,11 @@ export interface FicImporterOptions {
   recalculateCommissions?: (db: Database, organizationId: string, now: string) => Promise<CommissionRecalcResult>;
   /** Dove finiscono gli avvisi del worker (predefinito il logger di NestJS). */
   logger?: Pick<Logger, 'warn' | 'log'>;
+  /**
+   * Presenza del computer (puntata 107): un errore passeggero con un sonno durante l'esecuzione diventa `SYSTEM_SLEPT`.
+   * Senza, nessun sonno.
+   */
+  presence?: SleepWitness;
 }
 
 interface RunState {
@@ -266,6 +277,7 @@ export class FicImporter {
   async run(job: FicImportJob): Promise<ImportRunRow | null> {
     const run = await this.claim(job);
     if (run) {
+      const mark = this.options.presence?.mark();
       const state: RunState = { counts: emptyCounts(), warnings: new WarningList(), clientEmailsRead: false };
       try {
         await this.execute(run, state);
@@ -280,11 +292,14 @@ export class FicImporter {
           await this.recalculateCommissions(run);
           const abort =
             error instanceof ImportAbort ? error : new ImportAbort('INTERNAL', MESSAGES.INTERNAL);
+          // Un errore passeggero mentre il computer dormiva non dice nulla sul servizio (puntata 107).
+          const slept = mark !== undefined && this.options.presence!.sleptSince(mark);
+          const outcome = slept ? sleepAwareOutcome(abort.outcome, IMPORT_FAILURE_EFFECT, true) : abort.outcome;
           await this.finish(run, state, {
             status: 'failed',
-            outcome: abort.outcome,
-            message: abort.message,
-            ruleCode: abort.ruleCode,
+            outcome,
+            message: outcome === abort.outcome ? abort.message : MESSAGES[outcome],
+            ruleCode: outcome === abort.outcome ? abort.ruleCode : null,
           }).catch((finishError: unknown) => {
             if (!(finishError instanceof ImportLost)) throw finishError;
           });

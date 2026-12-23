@@ -13,6 +13,7 @@ import { fromDrizzle, type PgBoss } from 'pg-boss';
 import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import type { QueueLogger } from '../fic/queue.js';
 import { guardedHandler } from '../safe-steps.js';
+import type { PresenceGate } from '../system-presence.js';
 import type { RetentionRunner } from './runner.js';
 
 // Code della conservazione su pg-boss: il lavoro `retention-run` (accodato dall'API o dal giro nella stessa transazione
@@ -43,7 +44,16 @@ export interface RetentionTickResult {
 }
 
 export class RetentionScheduler {
-  constructor(private readonly options: { db: Database; runner: Pick<RetentionRunner, 'expire'>; send: RetentionSend; logger: QueueLogger }) {}
+  constructor(
+    private readonly options: {
+      db: Database;
+      runner: Pick<RetentionRunner, 'expire'>;
+      send: RetentionSend;
+      logger: QueueLogger;
+      /** Presenza del computer (puntata 107): la pulizia pianificata parte solo col computer sveglio da abbastanza. */
+      presence?: PresenceGate;
+    },
+  ) {}
 
   async tick(now: Date): Promise<RetentionTickResult> {
     const { db, logger } = this.options;
@@ -54,6 +64,7 @@ export class RetentionScheduler {
     const day = retentionDueDate(now);
     const queued: RetentionTickResult['queued'] = [];
     if (day === null) return { day, queued, expired };
+    if (this.options.presence && !this.options.presence.awakeEnough()) return { day, queued, expired };
     const targets: Array<{ organizationId: string | null; settingsVersionId: string | null }> = [
       { organizationId: null, settingsVersionId: null },
       ...(await listRetentionOrganizations(db)),

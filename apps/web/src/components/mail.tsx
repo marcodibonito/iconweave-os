@@ -17,6 +17,7 @@ import {
 } from '../lib/mail-labels';
 import { ActionForm, SubmitButton } from './form';
 import { Button, type Column, DataList, DataTable, Pill } from './ui';
+import { isSystemSlept, SYSTEM_SLEPT_STATUS } from '../lib/system-sleep-labels';
 
 // ——— Viste ———
 
@@ -44,8 +45,8 @@ export function MailTabs({ active }: { active: MailTab | null }) {
 
 // ——— Etichette ———
 
-export function MailRunStatusPill({ run }: { run: Pick<MailRunResponse, 'status'> }) {
-  const status = MAIL_RUN_STATUS[run.status];
+export function MailRunStatusPill({ run }: { run: Pick<MailRunResponse, 'status'> & { outcomeCode?: string | null } }) {
+  const status = run.status === 'failed' && isSystemSlept(run.outcomeCode) ? SYSTEM_SLEPT_STATUS : MAIL_RUN_STATUS[run.status];
   return <Pill tone={status.tone}>{status.label}</Pill>;
 }
 

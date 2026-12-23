@@ -11,9 +11,11 @@ export const READ_TURN_RETRY_MINUTES = 15;
 
 /**
  * Che cosa dice l'esito di un tentativo: `retry` se la causa può passare da sola in pochi minuti, `stop` se aspetta il
- * proprietario o il servizio. Quale codice vale che cosa lo dicono i contratti, dove stanno gli elenchi dei codici.
+ * proprietario o il servizio, `ignore` se il tentativo non dice nulla sul servizio (puntata 107: interrotto dal sonno del
+ * computer) e quindi non conta tra i tentativi del turno. Quale codice vale che cosa lo dicono i contratti, dove stanno gli
+ * elenchi dei codici.
  */
-export type ReadAttemptEffect = 'retry' | 'stop';
+export type ReadAttemptEffect = 'retry' | 'stop' | 'ignore';
 
 export interface ReadTurnFacts {
   /** Una lettura riuscita è stata chiesta dall'ora del turno in poi: pianificata, a mano o, per il calendario, automatica. */
@@ -35,8 +37,10 @@ export type ReadTurnState = 'done' | 'active' | 'stopped' | 'waiting' | 'due';
 export function readTurnState(facts: ReadTurnFacts, now: Date): ReadTurnState {
   if (facts.succeeded) return 'done';
   if (facts.active) return 'active';
-  if (facts.attempts.length >= READ_TURN_MAX_ATTEMPTS || facts.attempts.some((attempt) => attempt.effect === 'stop')) return 'stopped';
-  const lastEnd = Math.max(...facts.attempts.map((attempt) => attempt.finishedAt.getTime()));
+  // Un tentativo interrotto dal sonno non conta e non fa aspettare: il giro dopo riparte solo col computer sveglio.
+  const attempts = facts.attempts.filter((attempt) => attempt.effect !== 'ignore');
+  if (attempts.length >= READ_TURN_MAX_ATTEMPTS || attempts.some((attempt) => attempt.effect === 'stop')) return 'stopped';
+  const lastEnd = Math.max(...attempts.map((attempt) => attempt.finishedAt.getTime()));
   return now.getTime() - lastEnd < READ_TURN_RETRY_MINUTES * 60_000 ? 'waiting' : 'due';
 }
 

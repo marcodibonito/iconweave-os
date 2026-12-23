@@ -1434,6 +1434,20 @@ describe('copia vecchia', () => {
     expect((await b.notices()).map(([key]) => key).sort()).toEqual([`backup-failed:${failed}`, `backup-failed:${id}`].sort());
   });
 
+  it('copia interrotta dal sonno del computer: nessun avviso per l’esecuzione (puntata 107)', async () => {
+    const b = await bed();
+    await b.copy(at(addDays(day, -1), 3, 1));
+    const slept = await b.start(at(day, 3));
+    await failBackupRun(db, { organizationId: b.org, runId: slept, now: at(day, 3, 1), errorCode: 'SYSTEM_SLEPT' });
+    await b.awake(at(day, 3, 2), 2);
+    expect(await b.notices()).toEqual([]);
+    // un errore vero, invece, avvisa come sempre
+    const failed = await b.start(at(day, 3, 5));
+    await failBackupRun(db, { organizationId: b.org, runId: failed, now: at(day, 3, 6), errorCode: 'DUMP_FAILED' });
+    await b.awake(at(day, 3, 7), 2);
+    expect(await b.notices()).toEqual([[`backup-failed:${failed}`, 'sent']]);
+  });
+
   it('pianificazione mai impostata: avviso oltre sette giorni esatti, una volta sola; senza copie nulla', async () => {
     const b = await bed({ schedule: false });
     await b.awake(at(day, 12), 1);

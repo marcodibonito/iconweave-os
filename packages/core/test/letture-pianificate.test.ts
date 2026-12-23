@@ -44,6 +44,14 @@ describe('turno di una lettura', () => {
     expect(readTurnState(facts({ attempts: [attempt(600, 'stop')] }), NOW)).toBe('stopped');
     expect(readTurnState(facts({ attempts: [attempt(600, 'stop'), attempt(300)] }), NOW)).toBe('stopped');
   });
+
+  it('tentativi interrotti dal sonno del computer: non contano tra i tre e non fanno aspettare (puntata 107)', () => {
+    const slept = (minutes: number) => attempt(minutes, 'ignore');
+    expect(readTurnState(facts({ attempts: [slept(90), slept(60), slept(30), slept(1)] }), NOW)).toBe('due');
+    expect(readTurnState(facts({ attempts: [attempt(90), slept(60), attempt(40), slept(1)] }), NOW)).toBe('due');
+    expect(readTurnState(facts({ attempts: [attempt(90), attempt(60), slept(30), attempt(20)] }), NOW)).toBe('stopped');
+    expect(readTurnState(facts({ attempts: [attempt(5), slept(1)] }), NOW)).toBe('waiting');
+  });
 });
 
 describe('avvisi dei tentativi', () => {

@@ -396,6 +396,8 @@ describe('letture pianificate', () => {
           GCAL_CALENDAR_ID: CALENDAR_CREDENTIALS.calendarId,
         },
         fetch,
+        // il computer delle prove è sveglio da subito: senza, i lavori pianificati aspetterebbero tre minuti (puntata 107)
+        awakeMinMinutes: 0,
       }),
       { logger: false },
     );

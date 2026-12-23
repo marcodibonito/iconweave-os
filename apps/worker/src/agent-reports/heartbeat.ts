@@ -3,6 +3,7 @@ import { type AgentReportSend, type Database, type HeartbeatTickResult, runAgent
 import type { PgBoss } from 'pg-boss';
 import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import type { QueueLogger } from '../fic/queue.js';
+import type { PresenceGate } from '../system-presence.js';
 
 // Giro del battito dei compiti (coda `agent-task-heartbeat-tick`, ogni minuto, `stately`, nessun ritentativo): per le
 // aziende con il battito acceso chiede un aggiornamento all'agente responsabile dei compiti aperti o in corso col
@@ -15,6 +16,11 @@ export interface AgentTaskHeartbeatOptions {
   db: Database;
   send: AgentReportSend;
   logger: QueueLogger;
+  /**
+   * Presenza del computer (puntata 107): il giro chiede aggiornamenti solo col computer sveglio da abbastanza. Altrimenti
+   * non fa nulla, nemmeno un salto: il giro dopo riprova. L'aggiornamento chiesto a mano parte sempre.
+   */
+  presence?: PresenceGate;
 }
 
 export class AgentTaskHeartbeat {
@@ -22,6 +28,7 @@ export class AgentTaskHeartbeat {
 
   async tick(now: Date): Promise<HeartbeatTickResult> {
     const { db, send, logger } = this.options;
+    if (this.options.presence && !this.options.presence.awakeEnough()) return { organizations: 0, results: [] };
     const result = await runAgentTaskHeartbeatTick(db, send, {
       now,
       // Un'azienda non ferma le altre; il giro successivo riprova (tutto è ripetibile).

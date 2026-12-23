@@ -19,6 +19,7 @@ import { fromDrizzle, type PgBoss } from 'pg-boss';
 import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import type { QueueLogger } from '../fic/queue.js';
 import { guardedHandler } from '../safe-steps.js';
+import type { PresenceGate } from '../system-presence.js';
 import type { BackupWorkerConfig } from './config.js';
 import type { BackupRunner } from './runner.js';
 
@@ -57,7 +58,16 @@ export interface BackupTickResult {
 }
 
 export class BackupScheduler {
-  constructor(private readonly options: { db: Database; runner: Pick<BackupRunner, 'expire'>; send: BackupSend; logger: QueueLogger }) {}
+  constructor(
+    private readonly options: {
+      db: Database;
+      runner: Pick<BackupRunner, 'expire'>;
+      send: BackupSend;
+      logger: QueueLogger;
+      /** Presenza del computer (puntata 107): copia e prova pianificate partono solo col computer sveglio da abbastanza. */
+      presence?: PresenceGate;
+    },
+  ) {}
 
   async tick(now: Date): Promise<BackupTickResult> {
     const { db, send, logger } = this.options;
@@ -66,6 +76,8 @@ export class BackupScheduler {
       logger.warn(`Backup: esecuzioni rimaste a metà chiuse (lease ${expired.leaseExpired}, coda ${expired.queueExpired})`);
     }
     const queued: BackupTickResult['queued'] = [];
+    // In un risveglio di pochi secondi non si accoda nulla: il turno resta dovuto e lo prende il giro dopo.
+    if (this.options.presence && !this.options.presence.awakeEnough()) return { queued, expired };
     const organizations = await db.execute<{ organization_id: string }>(sql`select distinct organization_id from backup_settings_versions`);
     for (const { organization_id: organizationId } of organizations) {
       try {
@@ -108,7 +120,8 @@ export class BackupScheduler {
         select (select max(finished_at)::text from backup_runs
                   where organization_id = ${organizationId} and kind = 'restore_test' and status = 'completed') as last_passed,
                exists (select 1 from backup_runs where organization_id = ${organizationId} and origin = 'scheduled'
-                         and kind = 'restore_test' and scheduled_for = ${turn.date}::date) as tested`);
+                         and kind = 'restore_test' and scheduled_for = ${turn.date}::date
+                         and error_code is distinct from 'SYSTEM_SLEPT') as tested`);
       if (state?.tested) return null;
       const lastPassedAt = state?.last_passed ? new Date(state.last_passed) : null;
       if (!restoreTestDue({ turnDate: turn.date, lastPassedAt, everyDays: settings.restoreTestEveryDays })) return null;

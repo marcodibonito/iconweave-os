@@ -373,7 +373,8 @@ export async function readBackupOverview(db: Executor, organizationId: string): 
     one(sql`${backupRuns.kind} = 'backup' and ${backupRuns.status} = 'completed'`),
     one(sql`${backupRuns.kind} = 'restore_test' and ${backupRuns.status} in ('completed', 'failed')`),
     one(sql`${backupRuns.kind} = 'restore_test' and ${backupRuns.status} = 'completed'`),
-    one(sql`${backupRuns.status} in ('completed', 'failed')`),
+    // un'esecuzione interrotta dal sonno del computer (puntata 107) si riprova da sola: non è «l'ultima non riuscita»
+    one(sql`${backupRuns.status} in ('completed', 'failed') and ${backupRuns.errorCode} is distinct from 'SYSTEM_SLEPT'`),
     // l'esecuzione attiva vale per tutto il database: anche di un'altra azienda la si dice solo come «in corso»
     one(sql`${backupRuns.status} in ('queued', 'running')`, sql`${backupRuns.queuedAt} desc`),
   ]);
@@ -416,7 +417,8 @@ export async function readBackupScheduleFacts(db: Executor, input: { organizatio
        where organization_id = ${organizationId} and kind = 'backup' and status in ('queued', 'running') limit 1)
     union all
     select 'scheduled', id, status, null from backup_runs
-       where organization_id = ${organizationId} and kind = 'backup' and origin = 'scheduled' and scheduled_for = ${turn?.date ?? null}::date`);
+       where organization_id = ${organizationId} and kind = 'backup' and origin = 'scheduled' and scheduled_for = ${turn?.date ?? null}::date
+         and error_code is distinct from 'SYSTEM_SLEPT'`);
   const row = (source: 'last' | 'active' | 'scheduled') => [...rows].find((item) => item.source === source);
   const last = row('last');
   const lastBackup = last?.finished_at ? { id: last.id, finishedAt: new Date(last.finished_at) } : null;

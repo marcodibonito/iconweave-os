@@ -6,8 +6,6 @@ import {
   backupStaleCode,
   type BudgetFacts,
   type ConnectionNoticeFacts,
-  type ContinuousPresence,
-  continuePresence,
   crossedThresholds,
   deliverableNotices,
   digestDueDate,
@@ -59,6 +57,7 @@ import {
   schema,
   sql,
 } from '@iconweave/database';
+import { SystemPresence } from '../system-presence.js';
 import { type GatewayResult, GovernanceError, previewDecision, type ToolGateway, uncertainSince } from '@iconweave/integrations';
 import type { QueueLogger } from '../fic/queue.js';
 
@@ -104,7 +103,12 @@ export interface NotifierOptions {
   countSignals?: (organizationId: string, now: Date) => Promise<number>;
   /** Collegamenti da rinnovare e tornati (predefinito: `readConnectionNotices`). Sostituibile solo nelle prove. */
   readConnections?: typeof readConnectionNotices;
+  /** Presenza del computer del worker (predefinita: una propria, alimentata solo dai giri del Notifier). */
+  presence?: PresenceObserver;
 }
+
+/** Del Notifier basta questo: un campione a ogni giro e da quando il computer è sveglio. */
+export type PresenceObserver = Pick<SystemPresence, 'observe' | 'awakeSince'>;
 
 const UNCERTAIN_STATUSES = ['UNKNOWN', 'RECONCILING'] as const;
 const OPEN_STATUSES = ['pending', 'sending'] as const;
@@ -132,13 +136,17 @@ export class Notifier {
   readonly linkBase: string | null;
   private readonly countSignals: (organizationId: string, now: Date) => Promise<number>;
   private readonly readConnections: typeof readConnectionNotices;
-  /** Da quando questo processo vede passare i giri senza buchi (un computer che dorme ne lascia uno). */
-  private presence: ContinuousPresence | null = null;
+  /**
+   * Presenza del computer (puntata 107): la stessa di tutto il worker. Ogni giro aggiunge un campione con la sua ora; da
+   * quando è sveglio serve alla tolleranza della copia di backup dovuta.
+   */
+  private readonly presence: PresenceObserver;
 
   constructor(options: NotifierOptions) {
     this.countSignals =
       options.countSignals ?? (async (organizationId, now) => (await loadFinanceDashboard(options.db, { organizationId, now })).signals.length);
     this.readConnections = options.readConnections ?? readConnectionNotices;
+    this.presence = options.presence ?? new SystemPresence();
     this.db = options.db;
     this.gateway = options.gateway;
     this.logger = options.logger;
@@ -169,7 +177,7 @@ export class Notifier {
   }
 
   async tickOrganization(organizationId: string, now: Date): Promise<NotificationTickOutcome> {
-    this.presence = continuePresence(this.presence, now);
+    this.presence.observe(now);
     const planned = await this.db.transaction((tx) => this.plan(tx, organizationId, now));
     const sent: GatewayResult['status'][] = [];
     // Messaggi da portare avanti: quello appena creato e quelli rimasti in invio (worker interrotto prima dell'esito).
@@ -442,10 +450,11 @@ export class Notifier {
   ): Promise<Required<Pick<NotificationFacts, 'backupProblemIds' | 'supersededBackupIds' | 'heldBackupId'>>> {
     const failed = await tx.execute<{ id: string }>(sql`
       select id from backup_runs
-        where organization_id = ${organizationId} and status = 'failed' and finished_at >= ${cutoff}::timestamptz`);
+        where organization_id = ${organizationId} and status = 'failed' and finished_at >= ${cutoff}::timestamptz
+          and error_code <> 'SYSTEM_SLEPT'`);
     const schedule = await readBackupScheduleFacts(tx, { organizationId, now });
     const current = schedule.lastBackup?.id ?? (schedule.settings?.enabled ? schedule.settings.id : null);
-    const stale = current !== null && backupStaleCode(backupStaleFacts(schedule, this.presence?.since ?? null), now) !== null;
+    const stale = current !== null && backupStaleCode(backupStaleFacts(schedule, this.presence.awakeSince(now)), now) !== null;
     const superseded = await tx.execute<{ id: string }>(sql`
       select n.subject_id as id from notifications n
         where n.organization_id = ${organizationId} and n.kind = 'backup_failed' and n.status = 'pending'

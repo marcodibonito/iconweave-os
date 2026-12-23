@@ -18,6 +18,7 @@ import { formatDateTime } from '../../../../lib/format';
 import { ruleText } from '../../../../lib/governance-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
+import { isSystemSlept, systemSleptText } from '../../../../lib/system-sleep-labels';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sincronizzazione del calendario · Iconweave OS' };
@@ -62,11 +63,15 @@ export default async function CalendarRunPage({ params }: { params: Promise<{ id
           La pagina si aggiorna da sola.
         </Notice>
       )}
-      {outcome !== null && (
-        <Notice tone={run.status === 'skipped' ? 'info' : 'error'}>
-          {outcome}
-          {run.message && run.message !== outcome ? ` ${run.message}` : ''}
-        </Notice>
+      {outcome !== null && isSystemSlept(run.outcomeCode) ? (
+        <Notice tone="info">{systemSleptText(run.trigger)}</Notice>
+      ) : (
+        outcome !== null && (
+          <Notice tone={run.status === 'skipped' ? 'info' : 'error'}>
+            {outcome}
+            {run.message && run.message !== outcome ? ` ${run.message}` : ''}
+          </Notice>
+        )
       )}
       <div className="grid">
         <Card title="Esecuzione" className="span-5">

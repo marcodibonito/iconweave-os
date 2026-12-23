@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CALENDAR_CREDENTIALS, calendarSyncFor, grantCalendar, queueCalendarRun } from '../testing/calendar-bench.js';
 import { FAKE_COMPANY, FAKE_TOKEN, type FicBench, grantFicReads, importerFor, queueRun, startFicBench } from '../testing/fic-bench.js';
 import { grantMailReads, MAIL_CREDENTIALS, mailImporterFor, queueMailRun } from '../testing/mail-bench.js';
+import { FakePresence } from '../testing/fake-presence.js';
+import type { PresenceGate } from '../system-presence.js';
 import { type ReadSchedules, RETIRED_SCHEDULE_QUEUES, retireOldSchedules, ScheduledReads } from './queue.js';
 
 // Letture pianificate (puntata 101) su PostgreSQL reale: importatori, Governor e Tool Gateway veri, servizi finti, orologio
@@ -44,13 +46,14 @@ beforeEach(async () => {
   return async () => bench.close();
 });
 
-const reads = (schedules: Partial<ReadSchedules> = {}) => {
+const reads = (schedules: Partial<ReadSchedules> = {}, presence?: PresenceGate) => {
   const send = (service: ScheduledReadService) => async (_tx: unknown, job: { organizationId: string; runId: string }) => void jobs.push({ service, ...job });
   return new ScheduledReads({
     db: bench.db,
     schedules: { ...SCHEDULES, ...schedules },
     send: { fatture_in_cloud: send('fatture_in_cloud'), mail: send('mail'), calendar: send('calendar') },
     logger: { log: () => undefined, warn: (message) => void warnings.push(message) },
+    ...(presence ? { presence } : {}),
   });
 };
 const only = (service: ScheduledReadService): ReadSchedules => ({ fatture_in_cloud: null, mail: null, calendar: null, [service]: SCHEDULES[service] });
@@ -384,6 +387,110 @@ describe('avvisi delle letture non riuscite', () => {
     await run('2026-11-14T08:00:00Z', 'NETWORK', { trigger: 'manual' });
     await run('2026-11-14T09:00:00Z', 'RATE_LIMITED');
     expect((await alerts()).sort()).toEqual(['mail:NETWORK', 'mail:RATE_LIMITED']);
+  });
+});
+
+describe('sonno del computer (puntata 107)', () => {
+  // Il Mac a batteria si sveglia per 2–3 secondi ogni 17 minuti: abbastanza per cominciare una lettura, non per finirla.
+  let presence: FakePresence;
+  const fic = () => reads(only('fatture_in_cloud'), presence);
+  const alerts = async () => (await readFailedReads(bench.db, { organizationId: org, cutoff: '2026-11-01T00:00:00Z' })).map((row) => row.outcomeCode);
+  beforeEach(async () => {
+    presence = new FakePresence();
+    setup.fic = importerFor(bench, { service: setup.fic.service, presence });
+    setup.mail = mailImporterFor(bench, { service: setup.mail.service, presence });
+    setup.calendar = calendarSyncFor(bench, { service: setup.calendar.service, presence });
+    await grantFicReads(bench, org, user);
+    await readByHand('fatture_in_cloud');
+    bench.clock.set('2026-11-14T08:00:00.000Z');
+  });
+
+  it('risveglio breve: il giro non accoda nulla e non scrive righe; da sveglio davvero sì', async () => {
+    presence.awake = false;
+    for (let i = 0; i < 4; i++) {
+      expect(await tick(fic())).toEqual([]);
+      minutes(17);
+    }
+    expect(await scheduledRuns('import_runs')).toBe(0);
+    expect(jobs).toEqual([]);
+    presence.awake = true;
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    expect(await work()).toEqual(['fatture_in_cloud:completed']);
+  });
+
+  it('sonno durante la lettura: SYSTEM_SLEPT, non conta tra i tre, nessun avviso, il turno si riprova da sveglio', async () => {
+    down.add('fatture_in_cloud');
+    presence.slept = true;
+    for (let i = 0; i < 5; i++) {
+      expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+      expect(await work()).toEqual(['fatture_in_cloud:failed:SYSTEM_SLEPT']);
+      minutes(1);
+    }
+    expect(await alerts()).toEqual([]);
+    // il computer resta sveglio: la lettura riesce e chiude il turno
+    down.clear();
+    presence.slept = false;
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    expect(await work()).toEqual(['fatture_in_cloud:completed']);
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:done']);
+    const [message] = await bench.db.execute<{ message: string }>(sql`select message from import_runs where outcome_code = 'SYSTEM_SLEPT' limit 1`);
+    expect(message?.message).toMatch(/sonno del computer/);
+  });
+
+  it('un errore certo durante un sonno resta quello che è e ferma il turno', async () => {
+    presence.slept = true;
+    setup.fic.service.script({ kind: 'status', status: 401 });
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:enqueued']);
+    expect(await work()).toEqual(['fatture_in_cloud:failed:UNAUTHORIZED']);
+    minutes(60);
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:stopped']);
+    expect(await alerts()).toEqual(['UNAUTHORIZED']);
+  });
+
+  it('errori passeggeri senza sonno: tutto come prima (tre tentativi, un avviso)', async () => {
+    down.add('fatture_in_cloud');
+    for (let i = 0; i < 3; i++) {
+      await tick(fic());
+      expect(await work()).toEqual(['fatture_in_cloud:failed:NETWORK']);
+      minutes(15);
+    }
+    expect(await tick(fic())).toEqual(['fatture_in_cloud:stopped']);
+    expect(await alerts()).toEqual(['NETWORK']);
+  });
+
+  it('a mano parte sempre, anche in un risveglio breve; interrotta dal sonno non avvisa', async () => {
+    presence.awake = false;
+    expect((await readByHand('fatture_in_cloud'))?.status).toBe('completed');
+    down.add('fatture_in_cloud');
+    presence.slept = true;
+    expect((await readByHand('fatture_in_cloud'))?.outcomeCode).toBe('SYSTEM_SLEPT');
+    down.add('mail');
+    await grantMailReads(bench, org, user);
+    expect((await readByHand('mail'))?.outcomeCode).toBe('SYSTEM_SLEPT');
+    await grantCalendar(bench, org, user);
+    down.add('calendar');
+    const now = bench.clock.now().toISOString();
+    await bench.db.execute(sql`insert into deadlines (organization_id, kind, title, due_on, notice_days, created_at, updated_at)
+      values (${org}, 'manual', 'Rinnovo dominio', '2026-12-01', 7, ${now}::timestamptz, ${now}::timestamptz)`);
+    expect((await readByHand('calendar'))?.outcomeCode).toBe('SYSTEM_SLEPT');
+    expect(await alerts()).toEqual([]);
+  });
+
+  it('nella serie degli avvisi un tentativo interrotto dal sonno non conta e non la interrompe', async () => {
+    const insert = async (at: string, code: string) => {
+      const [row] = await bench.db.execute<{ id: string }>(sql`insert into mail_runs (organization_id, purpose, trigger, requested_at)
+        values (${org}, 'leads', 'schedule', ${at}::timestamptz) returning id`);
+      await bench.db.execute(sql`update mail_runs set status = 'running', started_at = ${at}::timestamptz, window_from = ${at}::timestamptz - interval '1 day',
+        window_to = ${at}::timestamptz, scan_before = ${at}::timestamptz where id = ${row?.id}`);
+      await bench.db.execute(sql`update mail_runs set status = 'failed', outcome_code = ${code}, message = 'x', finished_at = ${at}::timestamptz where id = ${row?.id}`);
+    };
+    await insert('2026-11-14T08:00:00Z', 'NETWORK');
+    await insert('2026-11-14T08:05:00Z', 'SYSTEM_SLEPT');
+    await insert('2026-11-14T08:16:00Z', 'TIMEOUT');
+    await insert('2026-11-14T08:20:00Z', 'SYSTEM_SLEPT');
+    expect(await alerts()).toEqual([]);
+    await insert('2026-11-14T08:32:00Z', 'SERVER_ERROR');
+    expect(await alerts()).toEqual(['SERVER_ERROR']);
   });
 });
 

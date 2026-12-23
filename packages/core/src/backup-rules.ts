@@ -86,6 +86,8 @@ export const BACKUP_RUN_TRANSITIONS: Readonly<Record<BackupRunStatus, readonly B
  * - `LEASE_EXPIRED`, `QUEUE_EXPIRED`: il lavoro non è arrivato in fondo (worker fermo o interrotto);
  * - `WORKER_STOPPED`, `WORKER_LOST`: chiusa dal worker al suo arresto ordinato, o perché l'istanza che la eseguiva ha
  *   smesso di dare segni di vita (puntata 65). Mai un secondo tentativo automatico.
+ * - `SYSTEM_SLEPT`: la copia o la prova non è riuscita mentre il computer dormiva (puntata 107: `DUMP_FAILED` o
+ *   `RESTORE_FAILED` con un sonno durante l'esecuzione). Non chiude il turno: la copia resta dovuta, non avvisa.
  */
 export const BACKUP_ERROR_CODES = [
   'KEY_MISSING',
@@ -102,8 +104,20 @@ export const BACKUP_ERROR_CODES = [
   'QUEUE_EXPIRED',
   'WORKER_STOPPED',
   'WORKER_LOST',
+  'SYSTEM_SLEPT',
 ] as const;
 export type BackupErrorCode = (typeof BACKUP_ERROR_CODES)[number];
+
+/**
+ * Errori di una copia o di una prova che possono venire dal sonno del computer (un comando o un collegamento al database
+ * interrotto): con un sonno durante l'esecuzione diventano `SYSTEM_SLEPT`. Gli altri (configurazione, file, chiave,
+ * controlli) restano quello che sono.
+ */
+export const BACKUP_SLEEP_REPLACEABLE_CODES: readonly BackupErrorCode[] = Object.freeze(['DUMP_FAILED', 'RESTORE_FAILED']);
+
+/** Codice con cui chiudere un'esecuzione non riuscita, sapendo se il computer ha dormito mentre girava. */
+export const backupFailureCode = (code: BackupErrorCode, slept: boolean): BackupErrorCode =>
+  slept && BACKUP_SLEEP_REPLACEABLE_CODES.includes(code) ? 'SYSTEM_SLEPT' : code;
 
 /** Controlli della prova di ripristino, nell'ordine. */
 export const BACKUP_RESTORE_CHECK_CODES = ['MIGRATIONS', 'TABLES', 'READ_LEDGER', 'READ_APPROVALS', 'READ_AUDIT', 'READ_DOMAIN_EVENTS', 'RTO'] as const;
@@ -396,23 +410,6 @@ export const BACKUP_UNSCHEDULED_STALE_DAYS = 7;
  * presenza continua la copia dovuta non è partita, non sta «per partire» e l'avviso non tace più.
  */
 export const BACKUP_TURN_GRACE_MINUTES = 60;
-
-/**
- * Presenza continua di chi osserva: da quando vede passare i giri senza buchi. Un computer che dorme lascia viva la stessa
- * istanza del worker, quindi l'ora d'avvio non basta: un buco oltre `PRESENCE_MAX_GAP_MINUTES` fra due giri vuol dire che
- * dormiva (o era fermo) e il conto riparte.
- */
-export interface ContinuousPresence {
-  since: Date;
-  lastAt: Date;
-}
-export const PRESENCE_MAX_GAP_MINUTES = 5;
-
-export function continuePresence(previous: ContinuousPresence | null, now: Date): ContinuousPresence {
-  if (previous === null) return { since: now, lastAt: now };
-  const gap = now.getTime() - previous.lastAt.getTime();
-  return gap < 0 || gap > PRESENCE_MAX_GAP_MINUTES * 60_000 ? { since: now, lastAt: now } : { since: previous.since, lastAt: now };
-}
 
 export const BACKUP_STALE_CODES = ['BACKUP_STALE', 'BACKUP_STALE_UNSCHEDULED'] as const;
 export type BackupStaleCode = (typeof BACKUP_STALE_CODES)[number];

@@ -17,6 +17,7 @@ import {
 } from '../lib/invoice-labels';
 import { ActionForm, SubmitButton } from './form';
 import { Button, buttonClass, type Column, DataTable, Pill } from './ui';
+import { isSystemSlept, SYSTEM_SLEPT_STATUS } from '../lib/system-sleep-labels';
 
 // ——— Viste ———
 
@@ -143,8 +144,8 @@ export function ImportButton({ activeRun }: { activeRun: ImportRunResponse | nul
 
 // ——— Importazioni ———
 
-export function ImportStatusPill({ run }: { run: Pick<ImportRunResponse, 'status'> }) {
-  const status = IMPORT_STATUS[run.status];
+export function ImportStatusPill({ run }: { run: Pick<ImportRunResponse, 'status'> & { outcomeCode?: string | null } }) {
+  const status = run.status === 'failed' && isSystemSlept(run.outcomeCode) ? SYSTEM_SLEPT_STATUS : IMPORT_STATUS[run.status];
   return <Pill tone={status.tone}>{status.label}</Pill>;
 }
 
