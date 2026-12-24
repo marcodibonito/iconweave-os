@@ -1,10 +1,11 @@
-import { AGENT_REPORT_MESSAGE_COUNT, AGENT_REPORT_TASKS, type AgentReportTaskKey, agentTaskUpdateTaskKey } from '@iconweave/contracts';
+import { agentTaskUpdateTaskKey } from '@iconweave/contracts';
 import {
+  type AgentBudgetCheck,
   type AgentTaskAgentKey,
+  type BudgetCommitted,
   type BudgetLimits,
-  budgetSkipCode,
-  decideBudget,
-  delegatedTaskCallFits,
+  decideReportSpending,
+  entrySpending,
   heartbeatDueForMessage,
   heartbeatDueNow,
   type HeartbeatInterval,
@@ -14,8 +15,8 @@ import {
   type HeartbeatSkipCode,
   heartbeatWaitsForAnswers,
   isHeartbeatInterval,
-  maxCallCostEur,
   parseEurAmount,
+  type ReportSpendingDecision,
 } from '@iconweave/core';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { AgentReportError, type AgentReportSend, requestAgentReport } from './agent-reports.js';
@@ -34,10 +35,11 @@ import { latestHeartbeatMessages } from './agent-task-conversation.js';
 import { readAgentTaskUpdateFailures } from './agent-task-failures.js';
 import { readOpenAgentTaskQuestions } from './agent-task-questions.js';
 import { readAgentTaskDelegations, readDelegatedTaskBudgets } from './delegations.js';
-import { agentReports, agents, modelCatalogEntries, organizationControls } from './generated/schema.js';
+import { agentReports, organizationControls } from './generated/schema.js';
 import type { Database } from './index.js';
-import { currentModelAssignment } from './model-calls.js';
-import { agentBudgetLimitOf, latestAgentBudgets, readAgentBudgetUsage } from './agent-budget.js';
+import { MODEL_READ_TRANSACTION } from './model-calls.js';
+import { type ReportModelFacts, readReportModelFacts } from './agent-report-spending.js';
+import { agentBudgetLimitOf, latestAgentBudgets, readAgentBudgetCheck, readAgentBudgetUsage } from './agent-budget.js';
 import { budgetLimitsFromRow, latestModelBudget, readModelBudgetUsage } from './model-budget.js';
 
 // Battito dei compiti (migrazione 0060), un giro del worker ogni minuto. Per ogni azienda con l'ultima versione del
@@ -45,7 +47,8 @@ import { budgetLimitsFromRow, latestModelBudget, readModelBudgetUsage } from './
 // dall'ultima richiesta di aggiornamento (a mano o del battito), chiede un aggiornamento all'agente responsabile con
 // `requestAgentReport` (stessa funzione, stessa transazione e stessa coda dei rapporti chiesti a mano). Prima controlla,
 // nell'ordine di `HEARTBEAT_SKIP_CODES`: arresto di emergenza, delega del compito non più valida (puntata 80), tetto di spesa assente, costo massimo che non si
-// calcola o che supera il tetto per chiamata, tetto del mese o del giorno che non lo regge, tetto mensile dell'agente troppo basso o consumato (`budgetSkipCode`, puntate 86 e 94), agente assente o non attivo, modello non assegnato, tetto di spesa del compito raggiunto,
+// calcola o che supera il tetto per chiamata, tetto del mese o del giorno che non lo regge, tetto mensile dell'agente troppo basso o consumato (`budgetSkipCode`, puntate 86 e 94), agente assente o non attivo, modello non assegnato, tetto di spesa del compito raggiunto;
+// la spesa si guarda come la porta dei modelli, prima sulla voce principale e poi sulla riserva: basta una che ci sta, e il motivo è quello della prima (`decideReportSpending`, puntata 111);
 // aggiornamento già in coda o in corso, chiusura proposta dall'agente in attesa del proprietario (puntata 91), domande dell'agente senza una risposta sullo stesso compito (puntata 98), troppi errori di fila (puntata 96), nulla di nuovo (mai per un messaggio in attesa di risposta o che risponde alle domande, puntate 87 e 98); il salto si scrive una volta per compito e per motivo (la riga si
 // riscrive solo se il motivo cambia). Ripetibile e sicuro con due giri in corsa: la richiesta rilegge, sotto il lock del
 // compito, che l'aggiornamento sia ancora dovuto, e l'indice unico tiene al più un aggiornamento in corso per compito.
@@ -84,51 +87,68 @@ export async function enabledHeartbeatVersions(db: Pick<Database, 'execute'>): P
   );
 }
 
-/** Costo massimo di un aggiornamento dell'agente sulla voce principale assegnata, o perché non si calcola. */
-export type AgentUpdateCost =
+/**
+ * Spesa di un aggiornamento dell'agente come la vedrebbe la porta dei modelli (puntata 111): voci nell'ordine di
+ * `decideModelCall`, principale e poi riserva, costo massimo di `<agente>.task_update` e `decideBudget` con i tetti
+ * generali e quello dell'agente (`decideReportSpending`, la stessa regola dei turni pianificati), poi il tetto del compito
+ * delegato sulla voce che ci sta. Quando nessuna voce è ammessa valgono i motivi di prima: `agent_missing`,
+ * `not_assigned`, e per gli altri rifiuti la sola principale (`entrySpending`).
+ */
+export type AgentUpdateSpending =
   | { state: 'agent_missing' }
   | { state: 'not_assigned' }
-  | { state: 'ok'; cost: ReturnType<typeof maxCallCostEur> | null };
+  | { state: 'checked'; spending: ReportSpendingDecision };
 
-export async function agentUpdateMaxCost(
-  db: Pick<Database, 'select'>,
-  input: { organizationId: string; agentKey: AgentTaskAgentKey; limits: BudgetLimits | null },
-): Promise<AgentUpdateCost> {
-  return agentReportMaxCost(db, { ...input, taskKey: agentTaskUpdateTaskKey(input.agentKey) });
+/** Dai fatti dei modelli dell'agente e dai tetti alla spesa di un aggiornamento (puro, nessuna lettura). */
+export function agentUpdateSpendingOf(
+  model: ReportModelFacts,
+  input: {
+    limits: BudgetLimits;
+    committed: BudgetCommitted;
+    agent: AgentBudgetCheck | null;
+    taskCap?: { capEur: bigint; committedEur: bigint } | null;
+  },
+): AgentUpdateSpending {
+  const { decision, facts } = model;
+  if (!decision.allowed) {
+    // Nessuna voce ammessa: i motivi di prima (puntata 94). Agente non attivo o senza modello, prima di qualunque tetto
+    // (anche dell'agente a zero); per gli altri rifiuti (regione, capacità, voce disattivata) la sola principale, come
+    // prima: il rapporto, se nasce, lo negherà la porta con il suo motivo.
+    if (decision.code === 'AGENT_INACTIVE') return { state: 'agent_missing' };
+    if (decision.code === 'MODEL_NOT_ASSIGNED' || facts.assignment === null) return { state: 'not_assigned' };
+    const primaryId = facts.assignment.primaryEntryId;
+    const primary = facts.entries.find((row) => row.id === primaryId);
+    if (!primary) return { state: 'checked', spending: { status: 'not_admitted', code: decision.code, agentStopped: false } };
+    const result = entrySpending(primary, { request: model.request, ...input });
+    return {
+      state: 'checked',
+      spending: result.fits
+        ? { status: 'fits', entryId: primary.id, attempt: 1, reservationEur: result.reservationEur }
+        : { status: 'blocked', code: result.code, reservationEur: result.reservationEur },
+    };
+  }
+  return { state: 'checked', spending: decideReportSpending({ decision, entries: facts.entries, request: model.request, ...input }) };
 }
 
 /**
- * Costo massimo di un rapporto dell'agente (richiesta più grande ammessa dal worker, token d'uscita del compito) sulla
- * voce principale assegnata, o perché non si calcola. Lo usa solo il battito dei compiti, che guarda la sola principale; i
- * turni pianificati guardano anche la riserva con `checkReportSpending`.
+ * La stessa spesa letta da sola (fatti dei modelli, tetto dell'agente, speso e prenotato del mese e del giorno): per la
+ * stima del mese del battito e per chi guarda un agente alla volta. Senza tetto generale nulla si calcola (null).
  */
-export async function agentReportMaxCost(
-  db: Pick<Database, 'select'>,
-  input: { organizationId: string; agentKey: AgentTaskAgentKey; taskKey: AgentReportTaskKey; limits: BudgetLimits | null },
-): Promise<AgentUpdateCost> {
-  const [agent] = await db
-    .select({ id: agents.id, active: agents.active })
-    .from(agents)
-    .where(and(eq(agents.organizationId, input.organizationId), eq(agents.key, input.agentKey)))
-    .limit(1);
-  if (!agent?.active) return { state: 'agent_missing' };
-  const assignment = await currentModelAssignment(db as Parameters<typeof currentModelAssignment>[0], input.organizationId, agent.id);
-  if (!assignment) return { state: 'not_assigned' };
-  const [entry] = await db
-    .select()
-    .from(modelCatalogEntries)
-    .where(and(eq(modelCatalogEntries.organizationId, input.organizationId), eq(modelCatalogEntries.id, assignment.primaryEntryId)))
-    .limit(1);
-  if (!entry || !input.limits) return { state: 'ok', cost: null };
-  const spec = AGENT_REPORT_TASKS[input.taskKey];
-  return {
-    state: 'ok',
-    cost: maxCallCostEur(
-      { route: entry.route, inputPricePerMTok: entry.inputPricePerMtok, outputPricePerMTok: entry.outputPricePerMtok, priceCurrency: entry.priceCurrency },
-      { inputBytes: spec.maxInputBytes, messageCount: AGENT_REPORT_MESSAGE_COUNT, maxOutputTokens: spec.maxOutputTokens },
-      input.limits.usdEurRate,
-    ),
-  };
+export async function agentUpdateSpending(
+  db: Database,
+  input: { organizationId: string; agentKey: AgentTaskAgentKey; limits: BudgetLimits | null; now: Date },
+): Promise<AgentUpdateSpending | null> {
+  const { organizationId, agentKey, limits, now } = input;
+  if (!limits) return null;
+  return db.transaction(async (tx) => {
+    const model = await readReportModelFacts(tx, { organizationId, taskKey: agentTaskUpdateTaskKey(agentKey), now });
+    if (model === null) return { state: 'agent_missing' };
+    const [agent, usage] = await Promise.all([
+      readAgentBudgetCheck(tx, { organizationId, agentKey, now }),
+      readModelBudgetUsage(tx, { organizationId, now }),
+    ]);
+    return agentUpdateSpendingOf(model, { limits, committed: { month: usage.month.committed, day: usage.day.committed }, agent });
+  }, MODEL_READ_TRANSACTION);
 }
 
 /** Ultimo aggiornamento completato per compito: quando è finito e la versione e le note che ha letto (dai dati salvati). */
@@ -222,7 +242,7 @@ export async function runHeartbeatForOrganization(
   ]);
   const closurePending = new Set(closures.map((row) => row.taskId));
   const limits = budgetRow ? budgetLimitsFromRow(budgetRow) : null;
-  const costs = new Map<AgentTaskAgentKey, AgentUpdateCost>();
+  const models = new Map<AgentTaskAgentKey, ReportModelFacts | null>();
   const results: { taskId: string; result: HeartbeatTaskResult }[] = [];
 
   const skip = async (task: AgentTaskRow, code: HeartbeatSkipCode): Promise<HeartbeatTaskResult> => {
@@ -236,29 +256,27 @@ export async function runHeartbeatForOrganization(
     if (control?.active) result = await skip(task, 'EMERGENCY_STOP');
     else if ((delegations.get(task.id)?.hold ?? null) !== null) result = await skip(task, 'DELEGATION_NOT_VALID');
     else if (!limits) result = await skip(task, 'BUDGET_NOT_SET');
-    if (result === null) {
-      let cost = costs.get(agentKey);
-      if (!cost) {
-        cost = await agentUpdateMaxCost(db, { organizationId, agentKey, limits });
-        costs.set(agentKey, cost);
+    if (result === null && limits) {
+      // Fatti dei modelli una volta per agente nel giro; la decisione per compito, perché il tetto di un compito
+      // delegato cambia da compito a compito.
+      let model = models.get(agentKey);
+      if (model === undefined) {
+        model = await readReportModelFacts(db, { organizationId, taskKey: agentTaskUpdateTaskKey(agentKey), now });
+        models.set(agentKey, model);
       }
-      if (cost.state === 'ok') {
-        // Tetto mensile dell'agente (puntata 86), dopo quelli generali: con una versione dell'agente, il suo impegnato del mese.
-        const agentRow = agentBudgets.get(agentKey);
-        const agent = agentRow ? { limitEur: agentBudgetLimitOf(agentRow), committedEur: agentUsage.byAgent.get(agentKey)?.committed ?? 0n } : null;
-        const decision = decideBudget({ limits, cost: cost.cost, committed: { month: usage.month.committed, day: usage.day.committed }, agent });
-        // Compito aperto con una delega: speso, prenotato e costo massimo della prossima chiamata entro il suo tetto.
-        const taskBudget = taskBudgets.get(task.id);
-        if (!decision.allowed) {
-          result = await skip(task, budgetSkipCode({ code: decision.code, reservationEur: decision.reservationEur, agentLimitEur: agent?.limitEur ?? null }));
-        } else if (taskBudget && !delegatedTaskCallFits({ ...taskBudget, reservationEur: decision.reservationEur })) {
-          result = await skip(task, 'TASK_BUDGET_REACHED');
-        }
-      } else if (cost.state === 'agent_missing') {
-        result = await skip(task, 'AGENT_MISSING');
-      } else {
-        result = await skip(task, 'MODEL_NOT_ASSIGNED');
-      }
+      // Tetto mensile dell'agente (puntata 86), dopo quelli generali: con una versione dell'agente, il suo impegnato del mese.
+      const agentRow = agentBudgets.get(agentKey);
+      const agent = agentRow ? { limitEur: agentBudgetLimitOf(agentRow), committedEur: agentUsage.byAgent.get(agentKey)?.committed ?? 0n } : null;
+      // Compito aperto con una delega: speso, prenotato e costo massimo della prossima chiamata entro il suo tetto, sulla
+      // voce che ci sta (come la porta, che lo controlla a ogni tentativo, riserva compresa).
+      const taskBudget = taskBudgets.get(task.id) ?? null;
+      const outcome: AgentUpdateSpending =
+        model === null
+          ? { state: 'agent_missing' }
+          : agentUpdateSpendingOf(model, { limits, committed: { month: usage.month.committed, day: usage.day.committed }, agent, taskCap: taskBudget });
+      if (outcome.state === 'agent_missing') result = await skip(task, 'AGENT_MISSING');
+      else if (outcome.state === 'not_assigned') result = await skip(task, 'MODEL_NOT_ASSIGNED');
+      else if (outcome.spending.status === 'blocked') result = await skip(task, outcome.spending.code);
     }
     if (result === null && task.maxCostEur !== null) {
       const spent = spending.get(task.id);

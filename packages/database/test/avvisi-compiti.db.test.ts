@@ -1,10 +1,10 @@
 import { type AgentTaskUpdateOutput, checkAgentTaskUpdate } from '@iconweave/contracts';
-import { formatEurAmount, HEARTBEAT_SKIP_CODES, HEARTBEAT_STOPPED_CODES, payloadHash } from '@iconweave/core';
+import { formatEurAmount, HEARTBEAT_SKIP_CODES, HEARTBEAT_STOPPED_CODES, payloadHash, reportSpendingCostEur } from '@iconweave/core';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   addAgentTaskNote,
-  agentUpdateMaxCost,
+  agentUpdateSpending,
   budgetLimitsFromRow,
   createAgentTask,
   createDatabase,
@@ -356,9 +356,9 @@ describe('battito fermo per la spesa (puntata 94)', () => {
     await setAgentTaskHeartbeat(db, { organizationId: t.org, userId: t.user, now: T0, expectedVersion: 0, enabled: true, interval: '30m', reason: 'Prova' });
     const row = await task(t, { heartbeatEnabled: true });
     const budget = await latestModelBudget(db, t.org);
-    const max = await agentUpdateMaxCost(db, { organizationId: t.org, agentKey: 'cto', limits: budget ? budgetLimitsFromRow(budget) : null });
-    if (max.state !== 'ok' || !max.cost?.ok) throw new Error('Costo massimo non calcolato');
-    const cost = max.cost.reservationEur;
+    const max = await agentUpdateSpending(db, { organizationId: t.org, agentKey: 'cto', limits: budget ? budgetLimitsFromRow(budget) : null, now: T0 });
+    const cost = max?.state === 'checked' ? reportSpendingCostEur(max.spending) : null;
+    if (cost === null) throw new Error('Costo massimo non calcolato');
     /** Costo massimo più `cents` centesimi, in euro. */
     const price = (cents = 0) => formatEurAmount(cost + BigInt(cents) * 100n).slice(0, -2);
     let version = 1;
