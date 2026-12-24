@@ -20,6 +20,7 @@ import {
   insertModelBudgetVersion,
   type ModelComparisonSend,
   recordDeniedModelCall,
+  reserveModelCall,
   schema,
   sql,
 } from '@iconweave/database';
@@ -289,5 +290,78 @@ describe('voti, scoperta e annullamento', () => {
       .from(schema.auditEvents)
       .where(and(eq(schema.auditEvents.organizationId, h.organizationA), eq(schema.auditEvents.kind, 'model_comparison_revealed')));
     expect(audit).toHaveLength(2);
+  });
+});
+
+describe('chiamata interrotta (puntata 110)', () => {
+  it('alla cieca solo «interrotta», nessun costo né istante; dopo la scoperta l’addebito e il riepilogo che la conta', async () => {
+    const max = (await preview({ entryIds: [ids[0], ids[2]], caseKeys: ['mail_triage'] })).body.maxCostEur as string;
+    const created = await create({ entryIds: [ids[0], ids[2]], caseKeys: ['mail_triage'], capEur: '100', expectedMaxCostEur: max });
+    expect(created.status).toBe(202);
+    const id = created.body.id;
+    const claim = await claimNextComparisonItem(h.db, { organizationId: h.organizationA, comparisonId: id, now: new Date(NOW) });
+    if (claim.status !== 'claimed') throw new Error('nessuna riga');
+    const itemId = claim.claimed.item.id;
+    const [entryRow] = await h.db.execute<{ entry_id: string; model_id: string }>(sql`
+      select e.entry_id, c.model_id from model_comparison_items i
+      join model_comparison_entries e on e.organization_id = i.organization_id and e.id = i.comparison_entry_id
+      join model_catalog_entries c on c.organization_id = e.organization_id and c.id = e.entry_id
+      where i.id = ${itemId}`);
+    const reserved = await reserveModelCall(h.db, {
+      organizationId: h.organizationA,
+      agentKey: 'benchmark',
+      taskKey: `benchmark.${claim.claimed.item.caseKey}`,
+      target: {
+        agentId: null,
+        assignmentId: null,
+        dataClass: 'public',
+        entryId: entryRow?.entry_id as string,
+        route: 'anthropic_bedrock',
+        modelId: entryRow?.model_id as string,
+        region: 'eu',
+        overrideId: null,
+        attempt: 1,
+        comparisonItemId: itemId,
+      },
+      now: new Date(NOW),
+      cost: () => ({ ok: true, reservationEur: 600n, inputTokens: 10, outputTokens: 10 }),
+      comparison: { comparisonId: id, capEur: 1_000_000n },
+    });
+    if (reserved.status !== 'reserved') throw new Error('chiamata non prenotata');
+    // Il worker si ferma a metà chiamata: la riga si chiude e, nella stessa transazione, la chiamata come interrotta.
+    await finishComparisonItem(h.db, noSend, {
+      organizationId: h.organizationA,
+      itemId,
+      now: new Date(NOW),
+      outcome: { status: 'failed', outcomeCode: 'WORKER_STOPPED' },
+    });
+    const [call] = await h.db.execute<{ status: string; error_code: string | null; cost_eur: string | null }>(
+      sql`select status, error_code, cost_eur::text from model_calls where comparison_item_id = ${itemId}`,
+    );
+    expect(call).toMatchObject({ status: 'failed', error_code: 'INTERRUPTED', cost_eur: '0.0600' });
+
+    const blind = (await detail(id)).body;
+    const blindItem = blind.items.find((item) => item.id === itemId);
+    expect(blindItem).toMatchObject({ status: 'failed', outcomeCode: 'WORKER_STOPPED', callInterrupted: true, call: null, startedAt: null, finishedAt: null });
+    expect(blind.items.filter((item) => item.id !== itemId).every((item) => item.callInterrupted === false)).toBe(true);
+    expect(blind.summary.every((row) => row.usage === null)).toBe(true);
+    expect(blind.labels.every((label) => label.entry === null && label.maxCostEur === null)).toBe(true);
+    // nessun dato della chiamata prima della scoperta: né l'identificativo, né l'importo, né il codice d'errore
+    const blindText = JSON.stringify(blind.items);
+    expect(blindText).not.toContain(reserved.callId);
+    expect(blindText).not.toContain('0.0600');
+    expect(blindText).not.toContain('INTERRUPTED');
+    expect(Object.keys(blindItem ?? {}).sort()).toEqual(
+      ['call', 'callInterrupted', 'caseKey', 'checks', 'finishedAt', 'id', 'inputKey', 'label', 'outcomeCode', 'output', 'startedAt', 'status', 'votable', 'vote', 'voteVersion'].sort(),
+    );
+
+    const revealed = await api<Reply<ModelComparisonResponse>>(`/models/comparisons/${id}/reveal`, { method: 'POST', body: { confirmEarly: true } });
+    expect(revealed.status).toBe(200);
+    const shown = revealed.body.items.find((item) => item.id === itemId);
+    expect(shown).toMatchObject({ callInterrupted: true, call: { id: reserved.callId, status: 'failed', errorCode: 'INTERRUPTED', reservedEur: '0.0600', costEur: '0.0600' } });
+    const label = revealed.body.summary.find((row) => row.label === shown?.label);
+    expect(label?.usage).toMatchObject({ calls: 1, costEur: '0.0600', interruptedCalls: 1, interruptedEur: '0.0600' });
+    const other = revealed.body.summary.find((row) => row.label !== shown?.label);
+    expect(other?.usage).toMatchObject({ calls: 0, costEur: '0.0000', interruptedCalls: 0, interruptedEur: '0.0000' });
   });
 });

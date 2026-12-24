@@ -1,5 +1,4 @@
 import { benchmarkCriteria, type ModelComparisonItemResponse, type ModelComparisonResponse } from '@iconweave/contracts';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HashView } from '../../../../../components/approvals';
 import { LiveTopics } from '../../../../../components/live-updates';
@@ -12,6 +11,8 @@ import {
   EntryBriefText,
   ItemStatusPill,
   ModelWroteNote,
+  InterruptedCallLine,
+  ItemCallLine,
   OutcomeLine,
   SummaryTable,
 } from '../../../../../components/model-comparisons';
@@ -20,8 +21,8 @@ import { Card, DataList, Notice, Pill } from '../../../../../components/ui';
 import { apiGet } from '../../../../../lib/api-data';
 import { formatDateTime } from '../../../../../lib/format';
 import type { SearchParams } from '../../../../../lib/list-params';
-import { eurText, callEurText } from '../../../../../lib/model-budget-labels';
-import { caseText, COMPARISON_STATUS, COMPARISONS_HREF, durationText } from '../../../../../lib/model-comparison-labels';
+import { eurText } from '../../../../../lib/model-budget-labels';
+import { caseText, COMPARISON_STATUS, COMPARISONS_HREF } from '../../../../../lib/model-comparison-labels';
 import { COMPARISON_OUTCOMES, readComparisonOutcome } from '../../../../../lib/model-comparison-forms';
 import { requireOwner } from '../../../../../lib/session';
 import { segment } from '../../../../../lib/submit';
@@ -152,13 +153,8 @@ function CaseSection({ comparison, caseKey }: { comparison: ModelComparisonRespo
               </>
             )}
             <ChecksView checks={item.checks} />
-            {item.call && (
-              <p className="card-note">
-                Chiamata del {formatDateTime(item.call.startedAt)}: {durationText(item.call.durationMs)}, {item.call.inputTokens ?? 0} + {item.call.outputTokens ?? 0} token,
-                sul tetto {callEurText(item.call)} ·{' '}
-                <Link href={`/impostazioni/modelli/chiamate/${segment(item.call.id)}`}>Riga nel registro</Link>
-              </p>
-            )}
+            <InterruptedCallLine item={item} />
+            {item.call && <ItemCallLine call={item.call} />}
             {item.votable && (
               <VoteForm
                 action={voteComparisonItem.bind(null, comparison.id, item.id, item.caseKey)}

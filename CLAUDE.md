@@ -2980,8 +2980,7 @@ esito vero arrivato dopo l'arresto ordinato del worker non si registra più (res
 `status=interrupted` in `GET /models/calls` (`failed` le esclude), `interruptedCalls` e `interruptedEur` (già dentro
 l'addebitato) nel costo degli agenti e nel consuntivo. Interfaccia: «Interrotta» con «Addebitato …» nel registro e nella
 scheda della chiamata, «(interrotta)» nella spesa, «di cui N chiamate interrotte» in `/rapporti/costi` e nel consuntivo;
-demo in `/anteprima-stile`. Punti aperti: la pagina del confronto non dice ancora «(interrotta)»; nei dati del rapporto del
-CTO il codice finisce in `OTHER`.
+demo in `/anteprima-stile`. I due punti aperti (pagina del confronto e codice nei dati del CTO) sono chiusi dalla puntata 110.
 Sonno del computer (23/12/2026, Prompt 1 della puntata 107; osservato sul vero: la lettura pianificata di Fatture in Cloud
 finita tre volte `TIMEOUT` alle 07:23, 08:26 e 08:48, ognuna da 5 a 18 minuti invece di 4–8 secondi, col Mac a batteria che si
 svegliava per 2–3 secondi ogni ~17 minuti, turno chiuso e avviso `import_failed` falso; baseline sezioni 13, 22, 23 e 24, regole
@@ -3039,14 +3038,31 @@ dopo l'ultimo rinnovo le chiude `SYSTEM_SLEPT` (turno riprovato lo stesso giorno
 un'altra istanza, senza istanza o dopo un riavvio: codici di prima; il sonno non si deduce mai dai tempi nel database.
 Rapporti, confronti e conservazione invariati. Punto aperto: la riconsegna di pg-boss dopo un sonno oltre `expireInSeconds`
 può far girare due volte la stessa lettura nello stesso processo (c'era già; le letture sono ripetibili).
+Chiamate interrotte, i resti (23/12/2026, Prompt 1 della puntata 110; punti aperti della puntata 106, una chiamata
+`INTERRUPTED` vera del 18/12/2026; baseline sezioni 23 e 26, regole 1 e 11; nessuna migrazione; demo provata dall'agente a
+375 px, pagina vera non aperta nel browser): `INTERRUPTED` (`MODEL_CALL_INTERRUPTED_ERROR_CODE`) è in
+`SYSTEM_REPORT_MODEL_ERROR_CODES`, quindi nei dati del rapporto del CTO (`models[].lastCall.code`, `modelCalls.last7Days`)
+ha un codice suo invece di `OTHER`; forma e versione dei dati invariate, i rapporti salvati si rileggono come prima; gli
+altri dati inviati ai modelli non portano codici d'errore delle chiamate. Le istruzioni fisse del CTO dicono che una
+chiamata interrotta è stata chiusa dal sistema, non ripetuta, con l'addebito della prenotazione, e di non suggerire mai di
+ripeterla in automatico. Confronto tra modelli: `readModelComparison` legge l'`errorCode` della chiamata;
+`ModelComparisonCallInfo.errorCode` (solo dopo la scoperta, come tutta la chiamata) e
+`ModelComparisonItemResponse.callInterrupted` (anche alla cieca: ripete ciò che l'esito della riga dice già, senza tempi,
+token né costi); `summarizeComparison` porta in `usage` `interruptedCalls` e `interruptedEur` (già nell'addebitato, mai
+contati due volte; `usage` resta null prima della scoperta). Interfaccia: `InterruptedCallLine` e `ItemCallLine` in
+`components/model-comparisons.tsx` (pillola «Interrotta»; alla cieca «addebitata tutta la prenotazione (l'importo dopo la
+scoperta dei nomi)», dopo la scoperta «0,06 € (interrotta)» con `callEurText`), riepilogo con `interruptedCallsText`,
+`interruptedItemText` in `lib/model-comparison-labels.ts`; demo prima e dopo la scoperta in `/anteprima-stile`. Punto
+aperto: nessuna prova su PostgreSQL di `readSystemReportFacts` con una chiamata interrotta vera (la regola è provata sulla
+funzione pura che la lettura applica).
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5432 senza database (core 1309, governor 172, contratti 676, database 73, integrations 376, API 139, worker 225,
-interfaccia 2462), 2689 su PostgreSQL reale (database 1131, integrations 211, API 932, worker 415). Tutto il resto indicato qui
+Prove: 5442 senza database (core 1309, governor 172, contratti 681, database 73, integrations 376, API 139, worker 226,
+interfaccia 2466), 2690 su PostgreSQL reale (database 1131, integrations 211, API 933, worker 415). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -647,6 +647,8 @@ export interface ModelComparisonCallRow {
   id: string;
   comparisonItemId: string;
   status: string;
+  /** Codice d'errore della chiamata (`INTERRUPTED` se chiusa come interrotta, puntata 106). */
+  errorCode: string | null;
   durationMs: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
@@ -743,6 +745,7 @@ export async function readModelComparison(db: Executor, organizationId: string, 
             id: modelCalls.id,
             comparisonItemId: modelCalls.comparisonItemId,
             status: modelCalls.status,
+            errorCode: modelCalls.errorCode,
             durationMs: modelCalls.durationMs,
             inputTokens: modelCalls.inputTokens,
             outputTokens: modelCalls.outputTokens,

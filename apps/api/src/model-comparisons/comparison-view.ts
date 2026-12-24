@@ -31,6 +31,8 @@ import {
   type ModelEntryConnection,
   type ModelPriceCurrencyValue,
   type ModelRouteValue,
+  modelCallOutcome,
+  type ModelCallStatus,
   summarizeComparison,
 } from '@iconweave/contracts';
 import {
@@ -269,6 +271,7 @@ export function toComparisonResponse(detail: ModelComparisonDetail, extra: { rev
           ? {
               id: call.id,
               status: call.status,
+              errorCode: call.errorCode,
               durationMs: call.durationMs,
               inputTokens: call.inputTokens,
               outputTokens: call.outputTokens,
@@ -279,6 +282,8 @@ export function toComparisonResponse(detail: ModelComparisonDetail, extra: { rev
               startedAt: new Date(call.startedAt).toISOString(),
             }
           : null,
+      // Anche prima della scoperta: solo se la chiamata è stata interrotta, senza tempi, token, costi né identificativo.
+      callInterrupted: call !== undefined && modelCallOutcome({ status: call.status as ModelCallStatus, errorCode: call.errorCode }) === 'interrupted',
       startedAt: revealed ? iso(item.startedAt) : null,
       finishedAt: revealed ? iso(item.finishedAt) : null,
     };
@@ -310,6 +315,8 @@ export function toComparisonResponse(detail: ModelComparisonDetail, extra: { rev
       scores: item.vote?.scores ?? null,
       call: call
         ? {
+            status: call.status,
+            errorCode: call.errorCode,
             durationMs: call.durationMs,
             inputTokens: call.inputTokens,
             outputTokens: call.outputTokens,

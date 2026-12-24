@@ -243,6 +243,8 @@ describe('riepilogo per voce', () => {
     const passed = checkBenchmarkAnswer({ caseKey: 'mail_triage', inputKey: 'a', output: { label: 'richiesta_offerta', confidence: 'alta', reason: 'Chiede un preventivo.' }, outcomeCode: null });
     const wrong = checkBenchmarkAnswer({ caseKey: 'mail_triage', inputKey: 'b', output: { label: 'spam', confidence: 'bassa', reason: 'Pubblicità.' }, outcomeCode: null });
     const call = (durationMs: number, cost: string) => ({
+      status: 'completed',
+      errorCode: null,
       durationMs,
       inputTokens: 1000,
       outputTokens: 200,
@@ -266,10 +268,36 @@ describe('riepilogo per voce', () => {
       checksPassed: 1,
       graveErrors: { WRONG_LABEL: 1, SCHEMA_INVALID: 0 },
       votes: { overall: '4.50', voted: 1, missing: 1, byCase: [{ caseKey: 'mail_triage', average: '4.50', voted: 1, missing: 1 }] },
-      usage: { medianDurationMs: 2000, calls: 2, inputTokens: 2000, outputTokens: 400, estimatedCost: [{ currency: 'USD', amount: '0.0120' }], reservedEur: '0.0400', costEur: '0.0200' },
+      usage: {
+        medianDurationMs: 2000,
+        calls: 2,
+        inputTokens: 2000,
+        outputTokens: 400,
+        estimatedCost: [{ currency: 'USD', amount: '0.0120' }],
+        reservedEur: '0.0400',
+        costEur: '0.0200',
+        interruptedCalls: 0,
+        interruptedEur: '0.0000',
+      },
     });
     expect(b).toMatchObject({ answered: 0, notAnswered: { TIMEOUT: 1, COMPARISON_CAP_REACHED: 1 }, evaluated: 0, votes: { overall: null, missing: 0 } });
+    expect(b?.usage).toMatchObject({ interruptedCalls: 0, interruptedEur: '0.0000' });
     expect(Object.keys(a ?? {})).not.toContain('winner');
+  });
+
+  it('chiamate interrotte (puntata 110): contate a parte, addebito già dentro l’addebitato, mai due volte', () => {
+    const base = { durationMs: null, inputTokens: null, outputTokens: null, estimatedCost: null, currency: null, reservedEur: '0.0600' };
+    const items: ComparisonSummaryItem[] = [
+      { label: 'A', caseKey: 'mail_triage', status: 'failed', outcomeCode: 'LEASE_EXPIRED', checks: NOT_EVALUATED, scores: null, call: { ...base, status: 'failed', errorCode: 'INTERRUPTED', costEur: '0.0600' } },
+      { label: 'A', caseKey: 'mail_triage', status: 'failed', outcomeCode: 'WORKER_STOPPED', checks: NOT_EVALUATED, scores: null, call: { ...base, status: 'failed', errorCode: 'INTERRUPTED', costEur: '0.0600' } },
+      // un errore incerto con lo stesso addebito non è un'interruzione
+      { label: 'A', caseKey: 'mail_triage', status: 'failed', outcomeCode: 'TIMEOUT', checks: NOT_EVALUATED, scores: null, call: { ...base, status: 'failed', errorCode: 'TIMEOUT', costEur: '0.0600' } },
+      // il codice conta solo con lo stato `failed`
+      { label: 'B', caseKey: 'mail_triage', status: 'completed', outcomeCode: null, checks: NOT_EVALUATED, scores: null, call: { ...base, status: 'completed', errorCode: 'INTERRUPTED', costEur: '0.0100' } },
+    ];
+    const [a, b] = summarizeComparison(['A', 'B'], items, ['mail_triage']);
+    expect(a?.usage).toMatchObject({ calls: 3, costEur: '0.1800', reservedEur: '0.1800', interruptedCalls: 2, interruptedEur: '0.1200' });
+    expect(b?.usage).toMatchObject({ calls: 1, costEur: '0.0100', interruptedCalls: 0, interruptedEur: '0.0000' });
   });
 });
 

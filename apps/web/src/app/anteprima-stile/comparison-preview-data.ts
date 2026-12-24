@@ -5,6 +5,7 @@
 import {
   checkBenchmarkAnswer,
   COMPARISON_SUMMARY_NOTES,
+  type ModelComparisonCallInfo,
   type ModelComparisonItemResponse,
   type ModelComparisonListItem,
   type ModelComparisonResponse,
@@ -36,6 +37,7 @@ const item = (
   voteVersion: 0,
   votable: status === 'completed',
   call: null,
+  callInterrupted: false,
   startedAt: null,
   finishedAt: null,
 });
@@ -106,3 +108,86 @@ export const DEMO_COMPARISON: ModelComparisonResponse = {
   revealNeedsConfirmation: true,
   notes: [...COMPARISON_SUMMARY_NOTES],
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// Chiamata interrotta (puntata 110): lo stesso confronto con la riga A·B chiusa perché il worker si è fermato a metà
+// chiamata. Alla cieca la riga dice solo «interrotta» (nessun importo, nessun istante); dopo la scoperta la chiamata
+// porta l'addebito come nel registro e il riepilogo conta la chiamata interrotta dentro l'addebitato.
+// ---------------------------------------------------------------------------------------------------------------
+
+const demoCall = (n: number, patch: Partial<ModelComparisonCallInfo>): ModelComparisonCallInfo => ({
+  id: `00000000-0000-4000-8000-0000000f20${n}`,
+  status: 'completed',
+  errorCode: null,
+  durationMs: 2400,
+  inputTokens: 900,
+  outputTokens: 120,
+  estimatedCost: '0.0040',
+  currency: 'USD',
+  reservedEur: '0.0100',
+  costEur: '0.0040',
+  startedAt: '2026-11-18T09:01:00.000Z',
+  ...patch,
+});
+
+function interruptedDemo(revealed: boolean): ModelComparisonResponse {
+  const calls: Record<string, ModelComparisonCallInfo | null> = {
+    '1': demoCall(1, {}),
+    '2': demoCall(2, { durationMs: 3100, outputTokens: 140, costEur: '0.0040' }),
+    '3': demoCall(3, { status: 'failed', errorCode: 'INTERRUPTED', durationMs: null, inputTokens: null, outputTokens: null, estimatedCost: null, currency: null, reservedEur: '0.0600', costEur: '0.0600' }),
+    '4': null,
+  };
+  const rows = items.map((row, index) => {
+    const n = String(index + 1);
+    const base = n === '3' ? { ...row, outcomeCode: 'WORKER_STOPPED', checks: checkBenchmarkAnswer({ caseKey: 'mail_triage', inputKey: 'b', output: null, outcomeCode: 'WORKER_STOPPED' }) } : row;
+    const call = calls[n] ?? null;
+    return {
+      ...base,
+      callInterrupted: call?.errorCode === 'INTERRUPTED',
+      call: revealed ? call : null,
+      startedAt: revealed && call ? call.startedAt : null,
+      finishedAt: revealed && call ? '2026-11-18T09:02:00.000Z' : null,
+    };
+  });
+  const summary = summarizeComparison(
+    ['A', 'B'],
+    rows.map((row, index) => {
+      const call = calls[String(index + 1)] ?? null;
+      return {
+        label: row.label,
+        caseKey: row.caseKey,
+        status: row.status,
+        outcomeCode: row.outcomeCode,
+        checks: row.checks,
+        scores: row.vote?.scores ?? null,
+        call: call
+          ? { status: call.status, errorCode: call.errorCode, durationMs: call.durationMs, inputTokens: call.inputTokens, outputTokens: call.outputTokens, estimatedCost: call.estimatedCost, currency: call.currency, reservedEur: call.reservedEur, costEur: call.costEur }
+          : null,
+      };
+    }),
+    ['mail_triage'],
+  );
+  return {
+    ...DEMO_COMPARISON,
+    id: revealed ? '00000000-0000-4000-8000-00000000f011' : '00000000-0000-4000-8000-00000000f010',
+    spentEur: '0.0680',
+    committedEur: '0.0680',
+    revealed,
+    revealedAt: revealed ? '2026-11-18T09:10:00.000Z' : null,
+    revealedEarly: revealed ? false : null,
+    labels: DEMO_COMPARISON.labels.map((label, index) => ({
+      ...label,
+      entry: revealed ? (candidates[index] ?? null) : null,
+      maxCostEur: revealed ? '0.0400' : null,
+    })),
+    items: rows,
+    summary: revealed ? summary : summary.map((row) => ({ ...row, usage: null })),
+    revealable: !revealed,
+    revealNeedsConfirmation: !revealed,
+  };
+}
+
+/** Confronto con una chiamata interrotta, alla cieca. */
+export const DEMO_COMPARISON_INTERRUPTED = interruptedDemo(false);
+/** Lo stesso confronto dopo la scoperta dei nomi. */
+export const DEMO_COMPARISON_INTERRUPTED_REVEALED = interruptedDemo(true);

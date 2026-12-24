@@ -137,5 +137,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 107 | Il Mac che dorme a metà | [it](it/puntata-107-sonno-del-mac.md) | [en](en/episode-107-mac-sleep.md) | Scritta |
 | 108 | Il 37 che viene da un orario | [it](it/puntata-108-numeri-e-orari.md) | [en](en/episode-108-numbers-and-times.md) | Scritta |
 | 109 | Il sonno lungo e il tempo concesso | [it](it/puntata-109-sonno-lungo.md) | [en](en/episode-109-long-sleep.md) | Scritta |
+| 110 | Le chiamate interrotte, fino in fondo | [it](it/puntata-110-chiamate-interrotte-resti.md) | [en](en/episode-110-interrupted-calls-leftovers.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

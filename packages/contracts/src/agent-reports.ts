@@ -6,6 +6,7 @@ import { IMPORT_OUTCOME_CODES, IMPORT_WARNING_CODES } from './imports.js';
 import { MAIL_OUTCOME_CODES, MAIL_WARNING_CODES } from './mail.js';
 import { MODEL_BUDGET_DENY_CODE_VALUES, type ModelBudgetDenyCode } from './model-budget.js';
 import {
+  MODEL_CALL_INTERRUPTED_ERROR_CODE,
   MODEL_CALL_STATUSES,
   MODEL_DENY_CODE_VALUES,
   MODEL_ENDPOINT_VALUES,
@@ -411,7 +412,12 @@ export const SYSTEM_REPORT_PROVIDER_CODES = [
   'NOTHING_TO_SEND',
 ] as const;
 
-/** Errori tradotti degli adattatori dei modelli (copia di `LLM_ERROR_CODES` di integrations, prova lì). */
+/**
+ * Codici d'errore delle chiamate ai modelli: gli errori tradotti degli adattatori (copia di `LLM_ERROR_CODES` di
+ * integrations, prova lì) più `INTERRUPTED`, la chiamata chiusa dal sistema perché il suo lavoro si è fermato (puntata
+ * 106; prima della puntata 110 diventava `OTHER`). Aggiungere un valore non cambia la forma dei dati: i rapporti salvati
+ * si rileggono come prima.
+ */
 export const SYSTEM_REPORT_MODEL_ERROR_CODES = [
   'RATE_LIMITED',
   'OVERLOADED',
@@ -422,6 +428,7 @@ export const SYSTEM_REPORT_MODEL_ERROR_CODES = [
   'NETWORK',
   'OUTPUT_INVALID',
   'UNKNOWN',
+  MODEL_CALL_INTERRUPTED_ERROR_CODE,
 ] as const;
 
 export type SystemReportCode =

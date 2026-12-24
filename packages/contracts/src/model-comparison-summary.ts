@@ -1,10 +1,14 @@
 import { BENCHMARK_GRAVE_ERRORS, type BenchmarkGraveError, type BenchmarkItemChecks } from './model-comparison-checks.js';
+import { MODEL_CALL_INTERRUPTED_ERROR_CODE } from './models.js';
 
 // Riepilogo per voce del confronto tra modelli: funzione pura, calcolata a ogni lettura e mai salvata. Conta, non
 // sceglie: nessun vincitore, nessuna classifica (D03 la decide il proprietario). Interi e decimali esatti, nessun numero
 // in virgola mobile nelle medie: il voto medio è una frazione arrotondata a metà verso l'alto al centesimo.
 
 export interface ComparisonSummaryCall {
+  /** Stato e codice d'errore della chiamata: `failed` con `INTERRUPTED` è una chiamata chiusa come interrotta. */
+  status: string;
+  errorCode: string | null;
   durationMs: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
@@ -58,6 +62,12 @@ export interface ComparisonLabelSummary {
     estimatedCost: Array<{ currency: string; amount: string }>;
     reservedEur: string;
     costEur: string;
+    /**
+     * Chiamate chiuse come interrotte (puntata 106) e il loro addebito, già compreso in `costEur` (mai contato due
+     * volte), come nel costo degli agenti.
+     */
+    interruptedCalls: number;
+    interruptedEur: string;
   };
 }
 
@@ -148,6 +158,7 @@ export function summarizeComparison(labels: readonly string[], items: readonly C
       return { caseKey, average: averageText(sum, count), voted: caseVoted, missing: caseMissing };
     });
     const calls = own.map((item) => item.call).filter((call): call is ComparisonSummaryCall => call !== null);
+    const interrupted = calls.filter((call) => call.status === 'failed' && call.errorCode === MODEL_CALL_INTERRUPTED_ERROR_CODE);
     const costs = new Map<string, bigint>();
     for (const call of calls) {
       if (call.estimatedCost === null || call.currency === null) continue;
@@ -170,6 +181,8 @@ export function summarizeComparison(labels: readonly string[], items: readonly C
         estimatedCost: [...costs.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, amount]) => ({ currency, amount: formatUnits(amount) })),
         reservedEur: formatUnits(calls.reduce((total, call) => total + units(call.reservedEur), 0n)),
         costEur: formatUnits(calls.reduce((total, call) => total + units(call.costEur), 0n)),
+        interruptedCalls: interrupted.length,
+        interruptedEur: formatUnits(interrupted.reduce((total, call) => total + units(call.costEur), 0n)),
       },
     };
   });

@@ -18,6 +18,7 @@ import {
   COMPARISON_STATUS,
   comparisonTaskText,
   durationText,
+  interruptedItemText,
   ENTRY_BLOCKER_TEXT,
   GLOBAL_BLOCKER_TEXT,
   GRAVE_ERROR_TEXT,
@@ -111,5 +112,19 @@ describe('tetto', () => {
     expect(durationText(null)).toBe('—');
     expect(durationText(850)).toBe('850 ms');
     expect(durationText(12_340)).toBe('12,3 s');
+  });
+});
+
+describe('chiamata interrotta di una riga (puntata 110)', () => {
+  it('detta prima e dopo la scoperta; l’importo solo dopo, nella riga della chiamata', () => {
+    expect(interruptedItemText({ callInterrupted: false, call: null })).toBeNull();
+    expect(interruptedItemText({ callInterrupted: false, call: {} })).toBeNull();
+    const blind = interruptedItemText({ callInterrupted: true, call: null });
+    expect(blind).toMatch(/chiusa dal sistema/);
+    expect(blind).toMatch(/non ripetuta/);
+    expect(blind).toMatch(/tutta la prenotazione/);
+    expect(blind).toMatch(/dopo la scoperta dei nomi/);
+    expect(blind).not.toMatch(/€|\d/);
+    expect(interruptedItemText({ callInterrupted: true, call: {} })).not.toMatch(/dopo la scoperta/);
   });
 });

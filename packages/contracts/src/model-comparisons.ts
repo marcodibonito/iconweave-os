@@ -274,6 +274,8 @@ export interface ModelComparisonBlockedResponse extends ErrorResponse {
 export interface ModelComparisonCallInfo {
   id: string;
   status: string;
+  /** Codice d'errore della chiamata: `INTERRUPTED` se chiusa come interrotta (puntata 106), con l'addebito della prenotazione. */
+  errorCode: string | null;
   durationMs: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
@@ -312,6 +314,12 @@ export interface ModelComparisonItemResponse {
    * token e costi di una riga dicono quale voce è quale.
    */
   call: ModelComparisonCallInfo | null;
+  /**
+   * La chiamata della riga è stata chiusa dal sistema come interrotta (stato `failed`, codice `INTERRUPTED`): non ripetuta,
+   * addebitata per tutta la prenotazione. Unico dato della chiamata presente anche prima della scoperta (puntata 110): dice
+   * solo che il lavoro si è fermato, come già l'esito della riga, e nulla di tempi, token o costi.
+   */
+  callInterrupted: boolean;
   startedAt: string | null;
   finishedAt: string | null;
 }
