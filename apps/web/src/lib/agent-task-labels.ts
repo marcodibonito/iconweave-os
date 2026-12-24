@@ -195,13 +195,14 @@ export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, Heartb
     label: 'Costo non calcolabile',
     text:
       'Non si può dire quanto costerebbe al massimo un aggiornamento: la strada del modello non accetta un limite alla risposta e la voce ha un prezzo d’uscita, oppure i prezzi non sono in euro né in dollari. ' +
-      'Aspettare non basta: correggi valuta e prezzi della voce nel catalogo (zero solo se davvero non paghi a consumo), oppure assegna all’agente un modello principale su un’altra strada.',
+      'Il battito prova il modello principale e poi la riserva, come quando l’aggiornamento parte: nessuno dei due ci sta, e il primo non si calcola. ' +
+      'Aspettare non basta: correggi valuta e prezzi della voce nel catalogo (zero solo se davvero non paghi a consumo), oppure assegna all’agente un modello, principale o di riserva, su un’altra strada.',
     links: [CATALOG_LINK, MODELS_LINK],
   },
   CALL_BUDGET_EXCEEDED: {
     label: 'Oltre il tetto per chiamata',
     text:
-      'Un solo aggiornamento potrebbe costare più del tetto per chiamata. Aspettare non basta: scegli per l’agente un modello principale meno caro, oppure alza il tetto per chiamata se lo ritieni giusto.',
+      'Un solo aggiornamento potrebbe costare più del tetto per chiamata, con il modello principale e con la riserva, se c’è. Aspettare non basta: scegli per l’agente un modello meno caro, principale o di riserva, oppure alza il tetto per chiamata se lo ritieni giusto.',
     links: [MODELS_LINK, SPENDING_LINK],
   },
   BUDGET_EXHAUSTED: {
@@ -212,8 +213,8 @@ export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, Heartb
   AGENT_BUDGET_TOO_LOW: {
     label: 'Tetto dell’agente troppo basso',
     text:
-      'Un solo aggiornamento potrebbe costare più dell’intero tetto del mese di questo agente: nemmeno il mese nuovo basta. ' +
-      'Scegli per l’agente un modello principale meno caro, oppure alza il suo tetto o toglilo (resta quello generale). Gli altri agenti continuano.',
+      'Un solo aggiornamento potrebbe costare più dell’intero tetto del mese di questo agente, con il modello principale e con la riserva, se c’è: nemmeno il mese nuovo basta. ' +
+      'Scegli per l’agente un modello meno caro, principale o di riserva, oppure alza il suo tetto o toglilo (resta quello generale). Gli altri agenti continuano.',
     links: [MODELS_LINK, AGENT_BUDGET_LINK],
   },
   AGENT_BUDGET_REACHED: {
@@ -274,7 +275,7 @@ export const HEARTBEAT_NOTE =
   'Se resta fermo da almeno un’ora per un motivo che puoi togliere solo tu, e il gruppo «Compiti degli agenti» è acceso nelle notifiche, arriva un avviso Telegram con il solo numero dei compiti.';
 
 export const ESTIMATE_NOTE =
-  'Stima informativa: costo massimo di un aggiornamento per il numero di battiti rimasti nel mese, per ogni compito attivo. Non è una spesa prevista né un tetto.';
+  'Stima informativa: costo massimo di un aggiornamento per il numero di battiti rimasti nel mese, per ogni compito attivo, con il modello che il battito userebbe adesso (il principale, oppure la riserva se solo quella sta nei tetti). Non è una spesa prevista né un tetto.';
 
 /** Euro con quattro decimali dell'API, in parole italiane. */
 export const euro = (value: string | null): string => (value === null ? '—' : eurText(value));

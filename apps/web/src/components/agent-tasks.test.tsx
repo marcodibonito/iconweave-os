@@ -24,6 +24,7 @@ import {
 import { prepare } from '../lib/crm-forms';
 import { agentTaskCreateSpec, agentTaskHeartbeatSpec, agentTaskTransitionSpec, linkFields, linkValue } from '../lib/agent-task-forms';
 import {
+  ESTIMATE_NOTE,
   HEARTBEAT_INTERVAL_TEXT,
   HEARTBEAT_NOTE,
   HEARTBEAT_SKIP_TEXT,
@@ -151,9 +152,12 @@ describe('battito in parole', () => {
 
   it('motivi della spesa: che cosa è successo, che cosa fare e dove; alzare la spesa non è mai l’unica strada', () => {
     const t = HEARTBEAT_SKIP_TEXT;
-    expect(t.CALL_BUDGET_EXCEEDED.text).toMatch(/tetto per chiamata.*modello principale meno caro/);
-    expect(t.COST_NOT_COMPUTABLE.text).toMatch(/valuta e prezzi.*altra strada/);
-    expect(t.AGENT_BUDGET_TOO_LOW.text).toMatch(/nemmeno il mese nuovo basta.*modello principale meno caro.*toglilo/);
+    expect(t.CALL_BUDGET_EXCEEDED.text).toMatch(/tetto per chiamata, con il modello principale e con la riserva.*modello meno caro, principale o di riserva/);
+    expect(t.COST_NOT_COMPUTABLE.text).toMatch(/principale e poi la riserva.*valuta e prezzi.*principale o di riserva, su un’altra strada/);
+    expect(t.AGENT_BUDGET_TOO_LOW.text).toMatch(/con la riserva, se c’è: nemmeno il mese nuovo basta.*modello meno caro, principale o di riserva.*toglilo/);
+    // Dalla puntata 111 il battito guarda anche la riserva: nessun testo dice più che conta solo il principale.
+    for (const code of HEARTBEAT_SKIP_CODE_VALUES) expect(t[code].text, code).not.toMatch(/modello principale meno caro/);
+    expect(ESTIMATE_NOTE).toMatch(/il principale, oppure la riserva se solo quella sta nei tetti/);
     expect(t.BUDGET_EXHAUSTED.text).toContain('riparte da solo');
     expect(t.BUDGET_EXHAUSTED.text).not.toContain('chiamata');
     expect(t.AGENT_BUDGET_REACHED.text).toMatch(/riparte da solo il mese dopo.*tetto è zero/);
