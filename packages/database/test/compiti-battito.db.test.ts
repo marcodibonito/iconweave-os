@@ -1,12 +1,14 @@
-import { type AgentTaskUpdateOutput, checkAgentTaskUpdate } from '@iconweave/contracts';
-import { HEARTBEAT_INTERVAL_MINUTES, HEARTBEAT_INTERVALS, type HeartbeatInterval, payloadHash } from '@iconweave/core';
+import { AGENT_REPORT_MESSAGE_COUNT, AGENT_REPORT_TASKS, type AgentTaskUpdateOutput, checkAgentTaskUpdate } from '@iconweave/contracts';
+import { formatEurAmount, HEARTBEAT_INTERVAL_MINUTES, HEARTBEAT_INTERVALS, type HeartbeatInterval, maxCallCostEur, payloadHash } from '@iconweave/core';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   addAgentTaskNote,
+  agentUpdateSpending,
   AgentReportError,
   AgentTaskSubjectAgentMismatch,
   AgentTaskSubjectClosed,
+  budgetLimitsFromRow,
   createAgentTask,
   createDatabase,
   type Database,
@@ -14,6 +16,7 @@ import {
   insertAgentBudgetVersion,
   insertModelBudgetVersion,
   latestHeartbeatVersion,
+  latestModelBudget,
   loadAgentTask,
   loadHeartbeatSkips,
   type ModelCallTarget,
@@ -677,5 +680,91 @@ describe('giro del battito', () => {
     expect(resultsOf(await tick(at(2 * HOUR)), org)[0]?.result).toMatchObject({ status: 'skipped', code: 'NOTHING_NEW' });
     expect(resultsOf(await tick(at(2 * MIN + 24 * HOUR)), org)[0]?.result.status).toBe('created');
     expect(task.heartbeatEnabled).toBe(true);
+  });
+});
+
+describe('riserva nel battito (puntata 111)', () => {
+  const tick = (now: Date) => runAgentTaskHeartbeatTick(db, noSend, { now, onError: (_, error) => { throw error; } });
+  const resultOf = async (org: Org, minutes: number) => (await tick(at(minutes * MIN))).results.find((row) => row.organizationId === org.org)?.result;
+  const spec = AGENT_REPORT_TASKS['cto.task_update'];
+  /** Costo massimo esatto di un aggiornamento del CTO su una voce Bedrock in dollari, al cambio 0,92 dei tetti di prova. */
+  const costOf = (input: string, output: string): bigint => {
+    const cost = maxCallCostEur(
+      { route: 'anthropic_bedrock', inputPricePerMTok: input, outputPricePerMTok: output, priceCurrency: 'USD' },
+      { inputBytes: spec.maxInputBytes, messageCount: AGENT_REPORT_MESSAGE_COUNT, maxOutputTokens: spec.maxOutputTokens },
+      920_000n,
+    );
+    if (!cost.ok) throw new Error('costo non calcolato');
+    return cost.reservationEur;
+  };
+  /** Euro con due decimali (i tetti), dal costo in decimillesimi più `cents` centesimi. */
+  const eur = (amount: bigint, cents = 0) => formatEurAmount(amount + BigInt(cents) * 100n).slice(0, -2);
+  const CARA = costOf('5', '25');
+  const ECONOMICA = costOf('1', '5');
+
+  /** Azienda col battito acceso, il CTO con la voce cara come principale e, se chiesto, l'economica come riserva. */
+  async function setup(name: string, withFallback: boolean, perCall: string) {
+    const org = await newOrg(name);
+    await setBudget(org, { perCall });
+    await assignModel(org, 'cto');
+    if (withFallback) {
+      const [fallback] = await sql`
+        insert into model_catalog_entries (organization_id, key, label, route, model_id, route_config, retention, dpa,
+          input_price_per_mtok, output_price_per_mtok, price_currency, prices_as_of, capabilities, version, created_by)
+        values (${org.org}, 'voce-economica', 'Modello economico', 'anthropic_bedrock', 'eu.anthropic.claude-haiku-5-5', '{"awsRegion": "eu-west-1"}'::jsonb,
+          'standard', true, '1', '5', 'USD', '2026-11-17', '{"structured_output": true, "max_context_tokens": 200000}'::jsonb, 1, ${org.user})
+        returning id`;
+      await sql`insert into model_assignments (organization_id, agent_id, version, primary_entry_id, fallback_entry_id, effort, created_by)
+        values (${org.org}, ${org.agents.cto as string}, 2, ${org.entry as string}, ${fallback?.id as string}, 'medium', ${org.user})`;
+    }
+    await setAgentTaskHeartbeat(db, { organizationId: org.org, userId: org.user, now: T0, expectedVersion: 0, enabled: true, interval: '1h', reason: 'Acceso' });
+    const task = await createAgentTask(db, taskInput(org, { heartbeatEnabled: true }));
+    return { org, task };
+  }
+
+  it('premessa: la voce cara costa più dell’economica', () => {
+    expect(CARA).toBeGreaterThan(ECONOMICA + 100n);
+  });
+
+  it('principale oltre il tetto per chiamata e riserva dentro ⇒ nessun salto, nasce l’aggiornamento', async () => {
+    const { org, task } = await setup('RiservaDentro', true, eur(ECONOMICA));
+    expect(await resultOf(org, 1)).toMatchObject({ status: 'created' });
+    const [{ n }] = (await sql`select count(*)::int as n from agent_reports where agent_task_id = ${task.id} and origin = 'heartbeat'`) as unknown as [{ n: number }];
+    expect(n).toBe(1);
+    expect(await loadHeartbeatSkips(db, org.org)).toEqual([]);
+    // La stima del mese usa la voce che il battito userebbe adesso: la riserva.
+    const limits = budgetLimitsFromRow((await latestModelBudget(db, org.org))!);
+    const spending = await agentUpdateSpending(db, { organizationId: org.org, agentKey: 'cto', limits, now: at(MIN) });
+    expect(spending).toEqual({ state: 'checked', spending: { status: 'fits', entryId: expect.any(String), attempt: 2, reservationEur: ECONOMICA } });
+  });
+
+  it('entrambe oltre il tetto per chiamata ⇒ salto col motivo della principale', async () => {
+    const { org } = await setup('RiservaFuori', true, eur(ECONOMICA, -1));
+    expect(await resultOf(org, 1)).toEqual({ status: 'skipped', code: 'CALL_BUDGET_EXCEEDED', changed: true });
+  });
+
+  it('senza riserva tutto come prima: la sola principale decide', async () => {
+    const { org } = await setup('SenzaRiserva', false, eur(CARA, -1));
+    expect(await resultOf(org, 1)).toEqual({ status: 'skipped', code: 'CALL_BUDGET_EXCEEDED', changed: true });
+    await setBudget(org, { perCall: eur(CARA) });
+    expect(await resultOf(org, 2)).toMatchObject({ status: 'created' });
+  });
+
+  it('tetto dell’agente a zero ⇒ AGENT_BUDGET_REACHED anche con una riserva che starebbe nei tetti', async () => {
+    const { org } = await setup('AgenteZero', true, eur(CARA));
+    await insertAgentBudgetVersion(db, { organizationId: org.org, agentKey: 'cto', userId: org.user, version: 1, monthlyLimitEur: '0', reason: 'Fermo', now: T0 });
+    expect(await resultOf(org, 1)).toEqual({ status: 'skipped', code: 'AGENT_BUDGET_REACHED', changed: true });
+    // Tetto dell'agente che regge la sola riserva: nessun salto.
+    await insertAgentBudgetVersion(db, { organizationId: org.org, agentKey: 'cto', userId: org.user, version: 2, monthlyLimitEur: eur(ECONOMICA), reason: 'Stretto', now: T0 });
+    expect(await resultOf(org, 2)).toMatchObject({ status: 'created' });
+  });
+
+  it('nessuna voce ammessa: i motivi di sempre, anche con il tetto dell’agente a zero', async () => {
+    const { org, task } = await setup('NonAmmessa', true, eur(CARA));
+    await insertAgentBudgetVersion(db, { organizationId: org.org, agentKey: 'cmo', userId: org.user, version: 1, monthlyLimitEur: '0', reason: 'Fermo', now: T0 });
+    await updateAgentTask(db, { organizationId: org.org, taskId: task.id, now: T0, expectedVersion: 1, patch: { agentKey: 'cmo' } });
+    expect(await resultOf(org, 1)).toEqual({ status: 'skipped', code: 'MODEL_NOT_ASSIGNED', changed: true });
+    await sql`update agents set active = false where organization_id = ${org.org} and key = 'cmo'`;
+    expect(await resultOf(org, 2)).toEqual({ status: 'skipped', code: 'AGENT_MISSING', changed: true });
   });
 });

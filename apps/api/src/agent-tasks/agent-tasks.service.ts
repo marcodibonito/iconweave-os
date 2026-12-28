@@ -53,6 +53,7 @@ import {
   nextHeartbeatAt,
   parseEurAmount,
   REASON_REQUIRED_STATUSES,
+  reportSpendingCostEur,
 } from '@iconweave/core';
 import {
   acceptAgentTaskClosure,
@@ -64,7 +65,7 @@ import {
   type AgentTaskDelegation,
   type AgentTaskRow,
   type AgentTaskHeartbeatVersionRow,
-  agentUpdateMaxCost,
+  agentUpdateSpending,
   and,
   budgetLimitsFromRow,
   count,
@@ -624,11 +625,13 @@ export class AgentTasksService {
     const waitsForAnswers = new Set(questions.filter(heartbeatWaitsForAnswers).map((row) => row.taskId));
     const interval = current?.intervalCode && isHeartbeatInterval(current.intervalCode) ? current.intervalCode : null;
     const limits = budgetRow ? budgetLimitsFromRow(budgetRow) : null;
-    // Costo massimo di un aggiornamento per agente (voce principale, stessa regola del giro del worker).
+    // Costo massimo di un aggiornamento per agente sulla voce che il giro del worker userebbe adesso (puntata 111): la
+    // prima, principale o riserva, che ci sta nei tetti; se nessuna ci sta, la principale. Solo informativo: il tetto di
+    // un compito delegato non conta qui.
     const costByAgent = new Map<AgentTaskAgentKey, bigint | null>();
     for (const agentKey of new Set(tasks.map((task) => task.agentKey as AgentTaskAgentKey))) {
-      const cost = await agentUpdateMaxCost(this.db, { organizationId, agentKey, limits });
-      costByAgent.set(agentKey, cost.state === 'ok' && cost.cost?.ok ? cost.cost.reservationEur : null);
+      const outcome = await agentUpdateSpending(this.db, { organizationId, agentKey, limits, now });
+      costByAgent.set(agentKey, outcome?.state === 'checked' ? reportSpendingCostEur(outcome.spending) : null);
     }
     const beats = interval ? heartbeatBeatsInMonth(now, interval) : 0;
     const costs = tasks.map((task) => costByAgent.get(task.agentKey as AgentTaskAgentKey) ?? null);

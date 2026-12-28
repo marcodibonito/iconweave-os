@@ -978,6 +978,18 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Riserva nel battito (24 dicembre 2026)
+
+Stato: realizzata (puntata 111); nessuna migrazione.
+
+- **Contesto.** Il battito dei compiti controllava la spesa sulla sola voce principale: poteva fermare un compito e
+  avvisare anche quando la riserva stava nei tetti, mentre la porta dei modelli prova principale e riserva.
+- **Decisione.** Una sola regola pura (`decideReportSpending`) per battito e rapporti pianificati: voci nell'ordine della
+  porta, basta una che ci sta, altrimenti il motivo della prima. Il tetto di un compito delegato si controlla sulla voce
+  che ci sta. Con un rifiuto che non è di spesa (regione, capacità) il battito resta come prima (scelta dell'assistente,
+  da confermare). La stima del mese usa la voce che il battito userebbe adesso.
+- **Conseguenze.** Oggi nessun agente ha una riserva: sul vero non cambia nulla finché non se ne assegna una.
+
 ## Chiamate interrotte nel confronto e nei dati del CTO (23 dicembre 2026)
 
 Stato: realizzata (puntata 110); nessuna migrazione.

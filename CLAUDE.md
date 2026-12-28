@@ -2754,7 +2754,7 @@ scelta). `decideBudget` e `ModelGateway` invariati. La migrazione 0076 (nessuna 
 `agent_task_heartbeat_skips_code_ck` e `notifications_agent_task_guard`; le righe vecchie le riscrive il giro successivo. Una
 prova confronta gli elenchi di core con CHECK e guardiano. Interfaccia: ogni motivo dice che cosa è successo e che cosa fare,
 con uno o più rimandi (`links` in `HEARTBEAT_SKIP_TEXT`), anche nella scheda del compito. Punti aperti: il battito guarda
-solo il modello principale, quindi può fermarsi (e avvisare) anche se la riserva ci starebbe; con il tetto del giorno
+anche la riserva dalla puntata 111; con il tetto del giorno
 consumato ogni giorno `AGENT_BUDGET_TOO_LOW` si alterna con `BUDGET_EXHAUSTED` e può avvisare una volta al giorno; i turni
 pianificati controllano la spesa dalla puntata 95.
 Rapporti pianificati e spesa (18/12/2026, Prompt 1 della puntata 95; punto aperto della puntata 94, baseline sezioni 8 e
@@ -3055,14 +3055,32 @@ scoperta dei nomi)», dopo la scoperta «0,06 € (interrotta)» con `callEurTex
 `interruptedItemText` in `lib/model-comparison-labels.ts`; demo prima e dopo la scoperta in `/anteprima-stile`. Punto
 aperto: nessuna prova su PostgreSQL di `readSystemReportFacts` con una chiamata interrotta vera (la regola è provata sulla
 funzione pura che la lettura applica).
+Riserva nel battito (24/12/2026, Prompt 1 della puntata 111; punto aperto della puntata 94, baseline sezioni 6 e 26,
+regole 1, 3, 6 e 9; nessuna migrazione; oggi nessun agente ha una riserva assegnata, quindi sul vero non cambia nulla
+finché non se ne assegna una): il battito controlla la spesa di un aggiornamento come la porta dei modelli. Regola pura
+unica in `packages/core/src/report-spending-rules.ts`: `entrySpending` (una voce: tetto dell'agente a zero ⇒
+`AGENT_BUDGET_REACHED`, poi `decideBudget` tradotto da `budgetSkipCode`, poi il tetto del compito delegato con
+`delegatedTaskCallFits` ⇒ `TASK_BUDGET_REACHED`) e `decideReportSpending` (voci nell'ordine di `decideModelCall`,
+principale poi riserva, basta una che ci sta; nessuna ⇒ il motivo della prima; `fits|blocked|not_admitted`), usata da
+`checkReportSpending` (semantica invariata, fatti da `readReportModelFacts`) e dal battito (`agentUpdateSpendingOf`,
+fatti letti una volta per agente nel giro, decisione per compito; tolte `agentReportMaxCost` e `agentUpdateMaxCost`).
+Ordine dei salti invariato. Rifiuti che non sono di spesa (regione, capacità, voce disattivata) ⇒ come prima, spesa
+guardata sulla sola principale (scelta da confermare: i turni pianificati in quel caso fanno nascere il rapporto e lo nega
+la porta). Stima del mese del battito: costo della voce che il battito userebbe adesso (`reportSpendingCostEur`; con un
+rifiuto di regione «non calcolabile»). `heartbeatMayRequest` è una regola di tempi e non guarda la spesa: invariato. La
+porta dei modelli controllava già il tetto del compito delegato a ogni tentativo, riserva compresa (`reserveModelCall` e
+trigger `model_calls_task_cap_guard`): ora provato. Testi di `COST_NOT_COMPUTABLE`, `CALL_BUDGET_EXCEEDED`,
+`AGENT_BUDGET_TOO_LOW` e `ESTIMATE_NOTE` in `lib/agent-task-labels.ts` parlano di principale e riserva. Punti aperti: una
+riserva che ci sta ma con la strada non configurata nel worker fa ancora nascere un rapporto negato; un aggiornamento che
+prova principale e riserva può costare entrambe e né il controllo né la stima le sommano.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5442 senza database (core 1309, governor 172, contratti 681, database 73, integrations 376, API 139, worker 226,
-interfaccia 2466), 2690 su PostgreSQL reale (database 1131, integrations 211, API 933, worker 415). Tutto il resto indicato qui
+Prove: 5451 senza database (core 1318, governor 172, contratti 681, database 73, integrations 376, API 139, worker 226,
+interfaccia 2466), 2698 su PostgreSQL reale (database 1137, integrations 211, API 933, worker 417). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
