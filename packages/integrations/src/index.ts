@@ -18,6 +18,7 @@ export * from './fatture-in-cloud/index.js';
 export * from './gmail/index.js';
 export * from './google-calendar/index.js';
 export * from './llm/index.js';
+export * from './network-failure.js';
 export * from './pdf/extract.js';
 export * from './policy-service.js';
 export * from './preview.js';

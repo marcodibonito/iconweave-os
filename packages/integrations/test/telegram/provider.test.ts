@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProviderError, type ProviderRequest, TelegramProvider, type ToolProvider } from '../../src/index.js';
-import { FAKE_TELEGRAM_CHAT_ID, FAKE_TELEGRAM_TOKEN, FakeTelegram } from '../../src/testing/index.js';
+import { aggregateOf, FAKE_TELEGRAM_CHAT_ID, FAKE_TELEGRAM_TOKEN, FakeTelegram, fetchFailed, systemError } from '../../src/testing/index.js';
 
 // Fornitore Telegram contro il servizio finto: nessuna rete.
 
@@ -127,5 +127,66 @@ describe('TelegramProvider', () => {
     expect(all).not.toContain(FAKE_TELEGRAM_TOKEN.split(':')[1]);
     expect(all).not.toMatch(/\/bot\d+:/);
     expect(all).not.toContain(FAKE_TELEGRAM_CHAT_ID);
+  });
+});
+
+describe('TelegramProvider: richiesta mai partita (puntata 112)', () => {
+  /** `fetch` che fallisce come Node, con l'indirizzo (e quindi il token) nel messaggio della causa. */
+  const throwing = (make: (url: string) => unknown) => async (input: string) => {
+    throw make(input);
+  };
+  const withFetch = (fetch: (input: string, init: RequestInit) => Promise<Response>, timeoutMs = 50) =>
+    new TelegramProvider({ credentials, fetch, timeoutMs });
+
+  it('nome non trovato, connessione rifiutata (anche IPv6 e IPv4), host irraggiungibile, connessione non aperta in tempo ⇒ NOT_SENT certo', async () => {
+    for (const make of [
+      (url: string) => fetchFailed(systemError('ENOTFOUND', `getaddrinfo ENOTFOUND ${url}`)),
+      (url: string) => fetchFailed(systemError('EAI_AGAIN', `getaddrinfo EAI_AGAIN ${url}`)),
+      () => fetchFailed(aggregateOf(['ECONNREFUSED', 'ECONNREFUSED'])),
+      () => fetchFailed(systemError('EHOSTUNREACH')),
+      () => fetchFailed(systemError('ENETUNREACH')),
+      () => fetchFailed(Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' })),
+    ]) {
+      const error = await failure(withFetch(throwing(make)).execute(request()));
+      expect(error).toMatchObject({ code: 'NOT_SENT', certain: true });
+      expect(error.message).toBe('Telegram non raggiunto: la richiesta non è partita (nessun invio).');
+      expect(`${error.message} ${String(error.stack)}`).not.toContain(FAKE_TELEGRAM_TOKEN);
+    }
+  });
+
+  it('il servizio finto: `not_sent` non invia nulla', async () => {
+    const { service, provider } = setup();
+    service.failNext({ kind: 'not_sent' });
+    expect(await failure(provider.execute(request()))).toMatchObject({ code: 'NOT_SENT', certain: true });
+    service.failNext({ kind: 'not_sent', code: 'ECONNREFUSED' });
+    expect(await failure(provider.execute(request()))).toMatchObject({ code: 'NOT_SENT', certain: true });
+    expect(service.messages).toHaveLength(0);
+  });
+
+  it('connessione chiusa a metà, AggregateError misto, codice sconosciuto o senza causa ⇒ NETWORK incerto, come prima', async () => {
+    for (const make of [
+      () => fetchFailed(systemError('ECONNRESET')),
+      () => fetchFailed(systemError('EPIPE')),
+      () => fetchFailed(Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' })),
+      () => fetchFailed(aggregateOf(['ECONNREFUSED', 'ECONNRESET'])),
+      () => fetchFailed(systemError('E_NUOVO')),
+      () => new TypeError('fetch failed'),
+    ]) {
+      expect(await failure(withFetch(throwing(make)).execute(request()))).toMatchObject({ code: 'NETWORK', certain: false });
+    }
+  });
+
+  it('il nostro timeout: senza causa TIMEOUT incerto; con una causa certa NOT_SENT', async () => {
+    const hanging = (cause?: unknown) => (_input: string, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => {
+          const error = new DOMException('This operation was aborted', 'AbortError');
+          if (cause !== undefined) Object.defineProperty(error, 'cause', { value: cause });
+          reject(error);
+        });
+      });
+    expect(await failure(withFetch(hanging()).execute(request()))).toMatchObject({ code: 'TIMEOUT', certain: false });
+    expect(await failure(withFetch(hanging(systemError('ECONNRESET'))).execute(request()))).toMatchObject({ code: 'TIMEOUT', certain: false });
+    expect(await failure(withFetch(hanging(systemError('ENOTFOUND'))).execute(request()))).toMatchObject({ code: 'NOT_SENT', certain: true });
   });
 });

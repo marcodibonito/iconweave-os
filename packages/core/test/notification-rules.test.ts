@@ -26,6 +26,9 @@ import {
   parseClockTime,
   planNotifications,
   planSendFailure,
+  RECONFIGURE_SEND_ERRORS,
+  TRANSIENT_SEND_ERRORS,
+  NOTIFICATION_RETRY_MIN_SECONDS,
   quietEndAfter,
   romeInstant,
   romeMinuteOfDay,
@@ -441,6 +444,18 @@ describe('esito di un invio fallito', () => {
     for (const code of ['REQUEST_REJECTED', null, 'TIMEOUT']) {
       expect(planSendFailure({ errorCode: code, retryAfterSeconds: null, attempts: 1, now })).toEqual({ action: 'final' });
     }
+  });
+  it('richiesta mai partita (NOT_SENT, puntata 112) ⇒ ripresa dopo 60 s con un messaggio nuovo, al più 3 tentativi, mai da riconfigurare', () => {
+    expect(TRANSIENT_SEND_ERRORS).toContain('NOT_SENT');
+    expect(RECONFIGURE_SEND_ERRORS).not.toContain('NOT_SENT');
+    expect(planSendFailure({ errorCode: 'NOT_SENT', retryAfterSeconds: null, attempts: 1, now })).toEqual({
+      action: 'retry',
+      dueAt: new Date(now.getTime() + NOTIFICATION_RETRY_MIN_SECONDS * 1000),
+    });
+    expect(planSendFailure({ errorCode: 'NOT_SENT', retryAfterSeconds: null, attempts: 2, now })).toMatchObject({ action: 'retry' });
+    expect(planSendFailure({ errorCode: 'NOT_SENT', retryAfterSeconds: null, attempts: NOTIFICATION_MAX_ATTEMPTS, now })).toEqual({ action: 'final' });
+    // la rete incerta non si riprende mai (non arriva nemmeno qui: è UNKNOWN), e qui resterebbe finale
+    expect(planSendFailure({ errorCode: 'NETWORK', retryAfterSeconds: null, attempts: 1, now })).toEqual({ action: 'final' });
   });
 });
 

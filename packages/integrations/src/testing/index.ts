@@ -12,3 +12,4 @@ export * from './present-queued.js';
 export * from './camt053-fixtures.js';
 export * from './bank-file-fixtures.js';
 export * from './sign-gate.js';
+export * from './network-errors.js';

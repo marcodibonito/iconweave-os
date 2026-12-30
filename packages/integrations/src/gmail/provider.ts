@@ -1,6 +1,7 @@
 import { MAIL_PURPOSES, MAIL_RESOURCE, type MailPurpose } from '@iconweave/contracts';
 import { F24_PDF_LIMITS, type MailHeaders, normalizeAddress } from '@iconweave/core';
 import { ProviderError, type ProviderRequest, type ProviderSuccess, type ToolProvider } from '../tool-provider.js';
+import { requestNeverSent } from '../network-failure.js';
 
 // Fornitore Gmail (API v1), in sola lettura. Verificato sulla documentazione ufficiale il 13/11/2026 (non sulla
 // casella vera): `GET /gmail/v1/users/{userId}/messages` (`labelIds`, `q`, `maxResults` fino a 500, `pageToken`;
@@ -489,7 +490,8 @@ export class GmailProvider implements ToolProvider {
     timer.unref?.();
     try {
       return await this.fetchFn(url, { ...init, signal: controller.signal, redirect: 'error' });
-    } catch {
+    } catch (error) {
+      if (requestNeverSent(error)) throw new ProviderError('NOT_SENT', 'Gmail non raggiunto: la richiesta non è partita.', true);
       if (controller.signal.aborted) throw new ProviderError('TIMEOUT', `Gmail non ha risposto entro ${this.timeoutMs} ms.`, true);
       throw new ProviderError('NETWORK', 'Gmail non raggiungibile (errore di rete).', true);
     } finally {

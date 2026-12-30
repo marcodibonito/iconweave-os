@@ -155,6 +155,9 @@ const MESSAGES: Record<ImportOutcomeCode, string> = {
     'Fatture in Cloud ha negato la lettura (403): al token mancano i permessi di sola lettura (fatture emesse, note di ' +
     'credito emesse, documenti ricevuti, clienti, fornitori) oppure la licenza è scaduta.',
   RATE_LIMITED: 'Limiti di Fatture in Cloud raggiunti.',
+  NOT_SENT:
+    'Fatture in Cloud non raggiunto: la richiesta non è partita (rete del computer assente o nome del server non trovato). ' +
+    'Riprova più tardi: i documenti già scritti restano.',
   NETWORK: 'Fatture in Cloud non raggiungibile (errore di rete). Riprova più tardi: i documenti già scritti restano.',
   TIMEOUT: 'Fatture in Cloud non ha risposto in tempo. Riprova più tardi: i documenti già scritti restano.',
   SERVER_ERROR: 'Fatture in Cloud non è disponibile (errore del servizio). Riprova più tardi: i documenti già scritti restano.',
@@ -174,6 +177,7 @@ const PROVIDER_CODES = new Set<ImportOutcomeCode>([
   'UNAUTHORIZED',
   'FORBIDDEN',
   'RATE_LIMITED',
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',

@@ -978,6 +978,21 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Richiesta mai partita (30 dicembre 2026)
+
+Stato: realizzata (puntata 112); migrazione 0086.
+
+- **Contesto.** Ogni errore di rete di un fornitore che scrive valeva incerto (`UNKNOWN`, riconciliazione con prova),
+  anche quando la richiesta non aveva mai lasciato il computer. Sul vero, il 29/12/2026, un avviso Telegram è finito così
+  e va chiuso a mano.
+- **Decisione.** Una regola pura (`requestNeverSent`) legge la causa dell'errore: solo con codici che dicono che la
+  connessione non si è mai aperta, e nessun codice incerto o sconosciuto, l'esito è certo `NOT_SENT` («non avvenuta»).
+  Tutto il resto, il nostro timeout compreso, resta incerto e non si reinvia mai. Telegram ritenta con un messaggio nuovo
+  dopo 60 s, al più 3 volte (valori proposti); il calendario si ferma al primo `NOT_SENT` e riprova al giro dopo (scelta
+  dell'assistente, da confermare).
+- **Conseguenze.** Meno esiti incerti da chiudere a mano. Per un invio con consenso L2 il consenso resta consumato: si
+  riprova con una nuova email e un nuovo consenso. `ETIMEDOUT` resta incerto.
+
 ## Riserva nel battito (24 dicembre 2026)
 
 Stato: realizzata (puntata 111); nessuna migrazione.

@@ -11,6 +11,7 @@ import {
 import { ProviderError, type ProviderRequest, type ProviderSuccess, type ToolProvider, type VerificationResult } from '../tool-provider.js';
 import { ExactJsonError, ExactNumber, parseExactJson } from './json.js';
 import { FIC_DEFAULT_BASE_URL, FIC_PROVIDER_NAME, parseRetryAfter } from './provider.js';
+import { requestNeverSent } from '../network-failure.js';
 
 // Fornitore di scrittura di Fatture in Cloud (API v2): registra su una rata di un documento emesso o ricevuto un
 // incasso o un pagamento già avvenuto (`paid`, con data e conto) oppure la segna stornata (`reversed`). È la prima
@@ -384,8 +385,18 @@ export class FattureInCloudWriteProvider implements ToolProvider {
         signal: controller.signal,
         redirect: 'error',
       });
-    } catch {
+    } catch (error) {
       // Il messaggio originale può contenere l'indirizzo con l'azienda: non si riporta.
+      // Richiesta mai partita: certo anche per la scrittura (la rata non è cambiata).
+      if (requestNeverSent(error)) {
+        throw new ProviderError(
+          'NOT_SENT',
+          phase === 'write'
+            ? 'Fatture in Cloud non raggiunto: la richiesta non è partita (nessuna modifica alla rata): si può riprovare con una nuova richiesta.'
+            : 'Fatture in Cloud non raggiunto: la richiesta non è partita.',
+          true,
+        );
+      }
       const certain = phase === 'read';
       if (controller.signal.aborted) {
         throw new ProviderError(

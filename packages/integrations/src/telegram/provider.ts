@@ -1,6 +1,7 @@
 import { TELEGRAM_CHAT_RESOURCE } from '@iconweave/contracts';
 import { TELEGRAM_TEXT_MAX } from '@iconweave/core';
 import { ProviderError, type ProviderRequest, type ProviderSuccess, type ToolProvider } from '../tool-provider.js';
+import { requestNeverSent } from '../network-failure.js';
 
 // Fornitore Telegram: una sola operazione, `telegram.notification.send` (L0, effetto), verso la sola conversazione
 // configurata nel worker. Il bot NON ascolta: nessuna lettura degli aggiornamenti, nessun webhook, nessun comando
@@ -197,7 +198,11 @@ export class TelegramProvider implements ToolProvider {
         signal: controller.signal,
         redirect: 'error',
       });
-    } catch {
+    } catch (error) {
+      // Richiesta mai partita (connessione mai aperta): esito certo, nessun invio; si riprende con un messaggio nuovo.
+      if (requestNeverSent(error)) {
+        throw new ProviderError('NOT_SENT', 'Telegram non raggiunto: la richiesta non è partita (nessun invio).', true);
+      }
       if (controller.signal.aborted) {
         throw new ProviderError('TIMEOUT', `Telegram non ha risposto entro ${this.timeoutMs} ms: esito dell’invio incerto.`, false);
       }

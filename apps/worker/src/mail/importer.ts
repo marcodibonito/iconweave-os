@@ -73,6 +73,9 @@ const MESSAGES: Record<MailOutcomeCode, string> = {
   MAILBOX_MISMATCH:
     'Il consenso autorizza una casella diversa da GMAIL_MAILBOX: nessun messaggio letto. Ripeti pnpm mail:setup con la casella giusta.',
   RATE_LIMITED: 'Limiti di utilizzo di Gmail raggiunti.',
+  NOT_SENT:
+    'Gmail non raggiunto: la richiesta non è partita (rete del computer assente o nome del server non trovato). Riprova più ' +
+    'tardi: ciò che è già stato scritto resta.',
   NETWORK: 'Gmail non raggiungibile (errore di rete). Riprova più tardi: ciò che è già stato scritto resta.',
   TIMEOUT: 'Gmail non ha risposto in tempo. Riprova più tardi: ciò che è già stato scritto resta.',
   SERVER_ERROR: 'Gmail non è disponibile (errore del servizio). Riprova più tardi: ciò che è già stato scritto resta.',
@@ -119,6 +122,7 @@ const PROVIDER_CODES = new Set<MailOutcomeCode>([
   'FORBIDDEN',
   'MAILBOX_MISMATCH',
   'RATE_LIMITED',
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',

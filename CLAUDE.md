@@ -3073,14 +3073,38 @@ trigger `model_calls_task_cap_guard`): ora provato. Testi di `COST_NOT_COMPUTABL
 `AGENT_BUDGET_TOO_LOW` e `ESTIMATE_NOTE` in `lib/agent-task-labels.ts` parlano di principale e riserva. Punti aperti: una
 riserva che ci sta ma con la strada non configurata nel worker fa ancora nascere un rapporto negato; un aggiornamento che
 prova principale e riserva può costare entrambe e né il controllo né la stima le sommano.
+Richiesta mai partita (30/12/2026, Prompt 1 della puntata 112; osservato sul vero: il 29/12/2026, quattro minuti dopo
+l'avvio del worker, un avviso Telegram finito `UNKNOWN` con `TIMEOUT`, da chiudere a mano; baseline sezioni 13, 15 e 24,
+regole 3, 4, 5 e 10; migrazione 0086 da applicare dal proprietario; non ancora osservato sul vero): un errore di rete non
+vale più sempre incerto. Regola pura unica `requestNeverSent` in `packages/integrations/src/network-failure.ts` (catena
+delle `cause` e `AggregateError.errors`, profondità al più `NETWORK_FAILURE_MAX_DEPTH` = 8, cicli gestiti): certa solo con
+almeno un codice di `NOT_SENT_NETWORK_CODES` (`ENOTFOUND`, `EAI_AGAIN`, `ECONNREFUSED`, `EHOSTUNREACH`, `ENETUNREACH`,
+`EADDRNOTAVAIL`, `UND_ERR_CONNECT_TIMEOUT`: la connessione non si è mai aperta) e nessun codice incerto o sconosciuto in
+tutta la catena; un `AggregateError` è certo solo se ogni elemento lo è; `UNCERTAIN_NETWORK_CODES` (`ECONNRESET`, `EPIPE`,
+`ETIMEDOUT`, `UND_ERR_SOCKET`, attese di intestazioni e corpo…) e `ABORT_NETWORK_CODES` dichiarati, una prova controlla che
+ogni codice stia in una sola lista; il nostro timeout resta incerto salvo una causa certa, mai dedotto dai tempi. Codice
+nuovo `NOT_SENT` (`certain: true`, messaggio senza indirizzo, host né token) in Telegram, invio di Gmail, scrittura su
+Fatture in Cloud, calendario e nelle letture di Gmail e Fatture in Cloud: il Gateway la chiude `FAILED` come ogni errore
+certo, senza modifiche; righe già `UNKNOWN` e riconciliazione invariate. Il consenso L2 resta `CONSUMED` come per ogni
+errore certo dopo la prenotazione: per riprovare servono una nuova email e un nuovo consenso. Reazioni: Telegram ritenta con
+un messaggio nuovo (`TRANSIENT_SEND_ERRORS` = `RATE_LIMITED`, `NOT_SENT`; senza `retry_after` dopo
+`NOTIFICATION_RETRY_MIN_SECONDS` = 60 s, proposto, al più 3 tentativi, mai «da riconfigurare»); la sincronizzazione del
+calendario al primo `NOT_SENT` rimette la scadenza «da scrivere» e si ferma con esito `NOT_SENT`, il giro dopo riprova con
+un'azione logica nuova (scelta dell'assistente, da confermare); `NOT_SENT` è `neutral` per i collegamenti e `retry` per le
+letture pianificate (con un sonno di mezzo `SYSTEM_SLEPT`), avvisi d'errore come gli altri passeggeri. La migrazione 0086
+(nessuna tabella nuova: 98, nessun dato riscritto) aggiunge `NOT_SENT` ai CHECK `outcome_code` di `import_runs`,
+`mail_runs` e `calendar_sync_runs`. Etichette in parole in `NOTIFICATION_ERROR_TEXT` e negli esiti di calendario,
+importazioni e posta; finti con il comportamento `not_sent` e l'aiuto `@iconweave/integrations/testing/network-errors.ts`.
+Punti aperti: `ETIMEDOUT` resta incerto anche quando nasce in fase di connessione; le chiamate ai modelli non usano la
+regola.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5451 senza database (core 1318, governor 172, contratti 681, database 73, integrations 376, API 139, worker 226,
-interfaccia 2466), 2698 su PostgreSQL reale (database 1137, integrations 211, API 933, worker 417). Tutto il resto indicato qui
+Prove: 5481 senza database (core 1319, governor 172, contratti 683, database 73, integrations 403, API 139, worker 226,
+interfaccia 2466), 2705 su PostgreSQL reale (database 1140, integrations 213, API 933, worker 419). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

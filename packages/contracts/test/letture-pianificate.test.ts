@@ -1,6 +1,7 @@
 import * as core from '../../core/src/index.js';
 import { describe, expect, it } from 'vitest';
 import {
+  sleepAwareOutcome,
   CALENDAR_FAILURE_EFFECT,
   CALENDAR_OUTCOME_CODES,
   CONNECTION_KEY_VALUES,
@@ -24,7 +25,7 @@ describe('letture pianificate', () => {
   });
 
   it('si riprova solo ciò che passa da solo', () => {
-    const passing = ['INTERNAL', 'NETWORK', 'SERVER_ERROR', 'TIMEOUT', 'WORKER_LOST', 'WORKER_STOPPED'];
+    const passing = ['INTERNAL', 'NETWORK', 'NOT_SENT', 'SERVER_ERROR', 'TIMEOUT', 'WORKER_LOST', 'WORKER_STOPPED'];
     for (const codes of Object.values(READ_RETRY_CODES)) expect([...codes].sort()).toEqual(passing);
   });
 
@@ -37,5 +38,13 @@ describe('letture pianificate', () => {
   it('le letture di cui si dice l’età sono quelle di core, ognuna col suo collegamento', () => {
     expect([...DATA_READ_KEY_VALUES]).toEqual([...core.DATA_READ_KEYS]);
     for (const read of DATA_READ_KEY_VALUES) expect(CONNECTION_KEY_VALUES).toContain(DATA_READ_CONNECTION[read]);
+  });
+
+  it('richiesta mai partita (NOT_SENT, puntata 112): si riprova come la rete, col sonno diventa SYSTEM_SLEPT', () => {
+    expect(IMPORT_FAILURE_EFFECT.NOT_SENT).toBe('retry');
+    expect(MAIL_FAILURE_EFFECT.NOT_SENT).toBe('retry');
+    expect(CALENDAR_FAILURE_EFFECT.NOT_SENT).toBe('retry');
+    expect(sleepAwareOutcome('NOT_SENT', IMPORT_FAILURE_EFFECT, true)).toBe('SYSTEM_SLEPT');
+    expect(sleepAwareOutcome('NOT_SENT', IMPORT_FAILURE_EFFECT, false)).toBe('NOT_SENT');
   });
 });

@@ -442,6 +442,7 @@ export const NOTIFICATION_ERROR_TEXT: Record<string, string> = {
   REQUEST_REJECTED: 'Telegram ha rifiutato il messaggio.',
   SERVER_ERROR: 'Telegram non era disponibile: esito incerto.',
   TIMEOUT: 'Telegram non ha risposto in tempo: esito incerto.',
+  NOT_SENT: 'Telegram non raggiunto: la richiesta non è partita, nessun messaggio inviato. L’avviso riparte da solo con un messaggio nuovo.',
   NETWORK: 'Telegram non era raggiungibile (errore di rete): esito incerto.',
   RESPONSE_INVALID: 'Telegram ha risposto in modo inatteso: esito incerto.',
   PROVIDER_ERROR: 'Errore del servizio senza un codice riconosciuto.',

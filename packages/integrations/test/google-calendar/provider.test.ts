@@ -374,3 +374,24 @@ describe('GoogleCalendarProvider: verifica con prova (riconciliazione)', () => {
     await expect(provider(service).verify(write('create'))).rejects.toBeInstanceOf(ProviderError);
   });
 });
+
+describe('GoogleCalendarProvider: richiesta mai partita (puntata 112)', () => {
+  it('scrittura con la connessione mai aperta ⇒ NOT_SENT certo, nessun evento; lettura ⇒ NOT_SENT certo', async () => {
+    const service = fake();
+    const p = provider(service);
+    service.script({ on: 'insert', kind: 'not_sent' });
+    const error = await failure(p.execute(write('create')));
+    expect(error).toMatchObject({ code: 'NOT_SENT', certain: true });
+    expect(error.message).toBe('Calendario non raggiunto: la richiesta non è partita (nessuna modifica).');
+    noSecrets(error.message);
+    expect(service.activeEvents).toHaveLength(0);
+    service.script({ on: 'list', kind: 'not_sent', code: 'ECONNREFUSED' });
+    expect(await failure(p.execute(list()))).toMatchObject({ code: 'NOT_SENT', certain: true });
+  });
+
+  it('rete senza una causa certa sulla scrittura ⇒ NETWORK incerto, come prima', async () => {
+    const service = fake();
+    service.script({ on: 'insert', kind: 'network' });
+    expect(await failure(provider(service).execute(write('create')))).toMatchObject({ code: 'NETWORK', certain: false });
+  });
+});

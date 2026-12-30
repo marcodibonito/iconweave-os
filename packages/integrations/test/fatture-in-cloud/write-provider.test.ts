@@ -291,3 +291,30 @@ describe('letture', () => {
     });
   });
 });
+
+describe('FattureInCloudWriteProvider: richiesta mai partita (puntata 112)', () => {
+  it('PUT con la connessione mai aperta ⇒ NOT_SENT certo, rata invariata, nessun segreto', async () => {
+    for (const code of ['ENOTFOUND', 'ECONNREFUSED', 'EHOSTUNREACH']) {
+      const service = fake().put('issued', twoRates());
+      service.script({ kind: 'before', before: () => undefined }, { kind: 'not_sent', code });
+      const error = await failure(writer(service).execute(request(paidPayload())));
+      expect(error, code).toMatchObject({ code: 'NOT_SENT', certain: true });
+      expect(error.message).toContain('la richiesta non è partita');
+      noSecrets(error.message);
+      expect(service.writes).toHaveLength(0);
+    }
+  });
+
+  it('lettura del documento mai partita ⇒ NOT_SENT certo, nessun PUT', async () => {
+    const service = fake().put('issued', twoRates());
+    service.script({ kind: 'not_sent' });
+    expect(await failure(writer(service).execute(request(paidPayload())))).toMatchObject({ code: 'NOT_SENT', certain: true });
+    expect(puts(service)).toHaveLength(0);
+  });
+
+  it('rete senza una causa certa sul PUT ⇒ NETWORK incerto, come prima', async () => {
+    const service = fake().put('issued', twoRates());
+    service.script({ kind: 'before', before: () => undefined }, { kind: 'network' });
+    expect(await failure(writer(service).execute(request(paidPayload())))).toMatchObject({ code: 'NETWORK', certain: false });
+  });
+});
