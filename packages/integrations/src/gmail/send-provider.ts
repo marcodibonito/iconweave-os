@@ -23,6 +23,7 @@ import {
   RATE_REASONS,
   retryAfter,
 } from './provider.js';
+import { requestNeverSent } from '../network-failure.js';
 
 // Fornitore di invio di Gmail: una sola operazione, `mail.message.send` (L2, sempre con il consenso del proprietario
 // sul payload esatto). Distinto dalla lettura: un suo token di aggiornamento (`GMAIL_SEND_REFRESH_TOKEN`) con il solo
@@ -596,7 +597,11 @@ export class GmailSendProvider implements ToolProvider {
     timer.unref?.();
     try {
       return await this.fetchFn(url, { ...init, signal: controller.signal, redirect: 'error' });
-    } catch {
+    } catch (error) {
+      // Richiesta mai partita: certo anche per l'invio (l'email non è partita).
+      if (requestNeverSent(error)) {
+        throw new ProviderError('NOT_SENT', `Gmail non raggiunto: la richiesta non è partita${certain ? '' : ' (nessun invio): si può riprovare con una nuova email'}.`, true);
+      }
       if (controller.signal.aborted) {
         throw new ProviderError('TIMEOUT', `Gmail non ha risposto entro ${this.timeoutMs} ms${certain ? '' : ': esito dell’invio incerto'}.`, certain);
       }

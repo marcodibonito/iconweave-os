@@ -395,6 +395,8 @@ export const SYSTEM_REPORT_PROVIDER_CODES = [
   'EVENT_EXISTS',
   'EVENT_NOT_FOUND',
   'RATE_LIMITED',
+  /** Richiesta mai partita (puntata 112): aggiungerlo non cambia la forma dei dati. */
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',

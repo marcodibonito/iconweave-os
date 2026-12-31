@@ -94,6 +94,8 @@ export const MAIL_OUTCOME_CODES = [
   /** Il token autorizza una casella diversa da GMAIL_MAILBOX. */
   'MAILBOX_MISMATCH',
   'RATE_LIMITED',
+  /** Richiesta mai partita (connessione mai aperta, puntata 112): esito certo, nessun effetto. Passeggero. */
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',

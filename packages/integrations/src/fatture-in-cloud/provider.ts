@@ -2,6 +2,7 @@ import { FIC_RESOURCE } from '@iconweave/contracts';
 import type { JsonObject } from '@iconweave/core';
 import { ProviderError, type ProviderRequest, type ProviderSuccess, type ToolProvider } from '../tool-provider.js';
 import { ExactJsonError, ExactNumber, parseExactJson } from './json.js';
+import { requestNeverSent } from '../network-failure.js';
 
 // Fornitore Fatture in Cloud (API v2), in sola lettura. Verificato sulla documentazione ufficiale il 13/11/2026:
 // `GET /c/{company_id}/issued_documents` e `GET /c/{company_id}/received_documents`, autenticazione Bearer, `type`
@@ -443,9 +444,10 @@ export class FattureInCloudProvider implements ToolProvider {
         signal: controller.signal,
         redirect: 'error',
       });
-    } catch {
+    } catch (error) {
       clearTimeout(timer);
       // Il messaggio originale può contenere l'indirizzo (con l'ID dell'azienda): non si riporta.
+      if (requestNeverSent(error)) throw new ProviderError('NOT_SENT', 'Fatture in Cloud non raggiunto: la richiesta non è partita.', true);
       if (controller.signal.aborted) {
         throw new ProviderError('TIMEOUT', `Fatture in Cloud non ha risposto entro ${this.timeoutMs} ms.`, true);
       }

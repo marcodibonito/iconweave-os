@@ -1,4 +1,5 @@
 import { CALENDAR_APP_CREATED_SCOPE } from '../google-calendar/provider.js';
+import { neverSentError } from './network-errors.js';
 
 // Google Calendar finto, per le prove: risponde come descrive la documentazione (API v3) al rinnovo del token
 // (`POST https://oauth2.googleapis.com/token`), a `events.list` (`timeMin`/`timeMax`, `showDeleted`, `maxResults`,
@@ -32,6 +33,8 @@ export type FakeCalendarEndpoint =
 export type FakeCalendarBehaviour = { on?: FakeCalendarEndpoint } & (
   | { kind: 'status'; status: number; retryAfter?: string; reason?: string; body?: unknown }
   | { kind: 'network' }
+  /** La connessione non si apre mai (puntata 112): nessun effetto. */
+  | { kind: 'not_sent'; code?: string }
   | { kind: 'hang' }
   /** L'effetto avviene, poi nessuna risposta finché la richiesta non scade (timeout dopo l'effetto). */
   | { kind: 'effect_then_hang' }
@@ -200,6 +203,7 @@ export class FakeGoogleCalendar {
         else signal?.addEventListener('abort', abort, { once: true });
       });
     if (behaviour?.kind === 'network') throw new TypeError('fetch failed');
+    if (behaviour?.kind === 'not_sent') throw neverSentError(behaviour.code);
     if (behaviour?.kind === 'hang') return hang();
     if (behaviour?.kind === 'status') {
       const extra: Record<string, string> = behaviour.retryAfter ? { 'retry-after': behaviour.retryAfter } : {};

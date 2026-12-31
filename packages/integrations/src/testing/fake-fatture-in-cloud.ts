@@ -1,4 +1,5 @@
 import type { FicRawDocument } from './fic-fixtures.js';
+import { neverSentError } from './network-errors.js';
 
 // Fatture in Cloud finto, per le prove: risponde come descrive la documentazione (API v2) a
 // `GET /c/{company_id}/issued_documents` e `GET /c/{company_id}/received_documents`, con autenticazione Bearer,
@@ -11,6 +12,8 @@ export type FakeFicBehaviour =
   | { kind: 'status'; status: number; retryAfter?: string; body?: unknown }
   /** Errore di rete prima della risposta. */
   | { kind: 'network' }
+  /** La connessione non si apre mai (puntata 112): nessun effetto. */
+  | { kind: 'not_sent'; code?: string }
   /** Nessuna risposta finché la richiesta non viene interrotta (timeout del chiamante). */
   | { kind: 'hang' }
   /** Prima di rispondere normalmente, esegue `before` (per cambiare i dati a metà lettura). */
@@ -103,6 +106,7 @@ export class FakeFattureInCloud {
     this.requests.push({ url, method: init.method ?? 'GET', authorization: headers.get('authorization') });
     const behaviour = this.queue.shift();
     if (behaviour?.kind === 'network') throw new TypeError('fetch failed');
+    if (behaviour?.kind === 'not_sent') throw neverSentError(behaviour.code);
     if (behaviour?.kind === 'hang') {
       return new Promise<Response>((_resolve, reject) => {
         const signal = init.signal;

@@ -266,6 +266,34 @@ describe('invio dopo il consenso', () => {
   });
 });
 
+describe('richiesta mai partita (puntata 112)', () => {
+  it('connessione mai aperta ⇒ FAILED con NOT_SENT, nessuna riga UNKNOWN, nessuna email; il consenso è usato come per ogni errore certo dopo la prenotazione', async () => {
+    const { fake, gw } = setup();
+    fake.script({ on: 'send', kind: 'not_sent', code: 'ENOTFOUND' });
+    const action = await approved(gw);
+    const failed = expectStatus(await gw.execute(bench.orgA, action), 'FAILED');
+    expect(failed).toMatchObject({ errorCode: 'NOT_SENT', replayed: false });
+    const [row] = await ledgerRows(action.logicalActionId);
+    expect(row?.status).toBe('FAILED');
+    expect(row?.lastError).toMatch(/^NOT_SENT: /);
+    for (const secret of [SEND.refreshToken, CREDENTIALS.clientSecret, MAILBOX, 'host.invalid']) expect(row?.lastError).not.toContain(secret);
+    // oggi il consenso si consuma alla prenotazione nel registro, quindi prima della chiamata: un errore certo lo lascia
+    // CONSUMED, come per il limite di Gmail. Per riprovare serve una nuova email (nuova azione logica, nuovo consenso).
+    expect((await approvalRow(action.approvalId as string)).status).toBe('CONSUMED');
+    const again = expectStatus(await gw.execute(bench.orgA, action), 'FAILED');
+    expect(again).toMatchObject({ errorCode: 'NOT_SENT', replayed: true });
+    expect(fake.requestsTo('send')).toHaveLength(1);
+    expect(fake.sent).toHaveLength(0);
+  });
+
+  it('rete senza una causa certa ⇒ UNKNOWN come prima', async () => {
+    const { fake, gw } = setup();
+    fake.script({ on: 'send', kind: 'network' });
+    const action = await approved(gw);
+    expectStatus(await gw.execute(bench.orgA, action), 'UNKNOWN');
+  });
+});
+
 describe('esiti incerti', () => {
   it('T05: risposta persa dopo l’invio ⇒ UNKNOWN, la riconsegna non reinvia; la verifica la ritrova per contrassegno', async () => {
     const { fake, gw } = setup();

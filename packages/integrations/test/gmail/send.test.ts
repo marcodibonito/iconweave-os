@@ -414,3 +414,27 @@ describe('verifica di un invio incerto (contrassegno)', () => {
     expect(unverifiable.verifiable).toBe(false);
   });
 });
+
+describe('GmailSendProvider: richiesta mai partita (puntata 112)', () => {
+  it('invio con la connessione mai aperta ⇒ NOT_SENT certo, nessuna email, si può riprovare', async () => {
+    for (const code of ['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']) {
+      const fake = service().script({ on: 'send', kind: 'not_sent', code });
+      const error = await failure(sender(fake).execute(sendRequest()));
+      expect(error, code).toMatchObject({ code: 'NOT_SENT', certain: true });
+      expect(error.message).toBe('Gmail non raggiunto: la richiesta non è partita (nessun invio): si può riprovare con una nuova email.');
+      for (const secret of [SEND_CREDENTIALS.refreshToken, CREDENTIALS.clientSecret, MAILBOX]) expect(error.message).not.toContain(secret);
+      expect(fake.sent).toHaveLength(0);
+    }
+  });
+
+  it('rinnovo del token mai partito ⇒ NOT_SENT certo', async () => {
+    const fake = service().script({ on: 'token', kind: 'not_sent' });
+    expect(await failure(sender(fake).execute(sendRequest()))).toMatchObject({ code: 'NOT_SENT', certain: true });
+    expect(fake.sent).toHaveLength(0);
+  });
+
+  it('rete senza una causa certa ⇒ NETWORK incerto, come prima', async () => {
+    const fake = service().script({ on: 'send', kind: 'network' });
+    expect(await failure(sender(fake).execute(sendRequest()))).toMatchObject({ code: 'NETWORK', certain: false });
+  });
+});

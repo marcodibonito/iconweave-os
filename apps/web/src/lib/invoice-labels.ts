@@ -167,6 +167,7 @@ export const IMPORT_OUTCOME: Record<ImportOutcomeCode, string> = {
   UNAUTHORIZED: 'Fatture in Cloud ha rifiutato la chiave: non valida, scaduta o revocata, oppure azienda errata.',
   FORBIDDEN: 'Alla chiave mancano i permessi di lettura, oppure la licenza di Fatture in Cloud è scaduta.',
   RATE_LIMITED: 'Limiti di Fatture in Cloud raggiunti: troppe richieste, attesa oltre il tetto o tentativi finiti.',
+  NOT_SENT: 'Fatture in Cloud non raggiunto: la richiesta non è partita (rete del computer assente o server non trovato).',
   NETWORK: 'Fatture in Cloud non raggiungibile (rete).',
   TIMEOUT: 'Fatture in Cloud non ha risposto in tempo.',
   SERVER_ERROR: 'Errore del servizio Fatture in Cloud.',

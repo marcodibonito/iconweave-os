@@ -25,6 +25,7 @@ export const MAIL_SEND_ERROR_CODES = [
   'FORBIDDEN',
   'MAILBOX_MISMATCH',
   'RATE_LIMITED',
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',
@@ -42,6 +43,7 @@ export const FIC_WRITE_ERROR_CODES = [
   'DOCUMENT_NOT_FOUND',
   'FIC_DOCUMENT_CHANGED',
   'RATE_LIMITED',
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',
@@ -58,6 +60,8 @@ export type FicWriteErrorCode = (typeof FIC_WRITE_ERROR_CODES)[number];
 const COMMON_NEUTRAL = {
   NOT_CONFIGURED: 'neutral',
   RATE_LIMITED: 'neutral',
+  // richiesta mai partita (puntata 112): la rete, non le credenziali
+  NOT_SENT: 'neutral',
   NETWORK: 'neutral',
   TIMEOUT: 'neutral',
   SERVER_ERROR: 'neutral',

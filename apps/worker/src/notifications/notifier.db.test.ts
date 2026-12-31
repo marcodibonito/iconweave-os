@@ -1001,6 +1001,44 @@ describe('esiti dell\'invio', () => {
     expect((await messagesOf(other.org)).map((m) => m.status)).toEqual(['failed', 'failed', 'failed']);
   });
 
+  it('richiesta mai partita (NOT_SENT, puntata 112) ⇒ ripresa con un messaggio nuovo dopo 60 s, al massimo tre tentativi, mai da riconfigurare', async () => {
+    const { org } = await company();
+    const setup = notifierFor(bench);
+    await failedRun(db, org, 'mail');
+    const start = Date.now();
+    setup.service.failNext({ on: 'sendMessage', kind: 'not_sent', code: 'ENOTFOUND' });
+    expect(await setup.notifier.tickOrganization(org, new Date(start))).toMatchObject({ sent: ['FAILED'] });
+    const [notice] = await noticesOf(org);
+    expect(notice).toMatchObject({ status: 'pending', attempts: 1, lastErrorCode: 'NOT_SENT' });
+    expect(Date.parse(notice?.dueAt as string)).toBe(start + 60_000);
+    expect(await setup.notifier.tickOrganization(org, new Date(start + 30_000))).toMatchObject({ messagesCreated: 0 });
+    expect(await setup.notifier.tickOrganization(org, new Date(start + 61_000))).toMatchObject({ messagesCreated: 1, sent: ['COMPLETED'] });
+    expect(await noticesOf(org)).toMatchObject([{ status: 'sent', attempts: 1 }]);
+    const messages = await messagesOf(org);
+    expect(messages.map((m) => m.status)).toEqual(['failed', 'sent']);
+    expect(messages[0]?.errorCode).toBe('NOT_SENT');
+    expect(new Set(messages.map((m) => m.logicalActionId)).size).toBe(2);
+    // nel registro: una riga FAILED e una COMPLETED, nessuna UNKNOWN
+    const rows = await db.select().from(schema.externalActionLedger).where(eq(schema.externalActionLedger.organizationId, org));
+    expect(rows.map((r) => r.status).sort()).toEqual(['COMPLETED', 'FAILED']);
+
+    const other = await company();
+    await failedRun(db, other.org, 'import');
+    let at = Date.now();
+    for (let i = 0; i < 3; i++) {
+      setup.service.failNext({ on: 'sendMessage', kind: 'not_sent', code: 'ECONNREFUSED' });
+      await setup.notifier.tickOrganization(other.org, new Date(at));
+      at += 61_000;
+    }
+    await setup.notifier.tickOrganization(other.org, new Date(at));
+    expect(await noticesOf(other.org)).toMatchObject([{ status: 'failed', attempts: 3, lastErrorCode: 'NOT_SENT' }]);
+    expect((await messagesOf(other.org)).map((m) => m.status)).toEqual(['failed', 'failed', 'failed']);
+    const [state] = await db.select().from(schema.notificationChannel).where(eq(schema.notificationChannel.organizationId, other.org));
+    expect(state?.reconfigureCode ?? null).toBeNull();
+    const otherRows = await db.select().from(schema.externalActionLedger).where(eq(schema.externalActionLedger.organizationId, other.org));
+    expect(otherRows.every((r) => r.status === 'FAILED')).toBe(true);
+  });
+
   it('errore del servizio (500) ⇒ esito incerto, nessun reinvio automatico', async () => {
     const { org } = await company();
     const setup = notifierFor(bench);

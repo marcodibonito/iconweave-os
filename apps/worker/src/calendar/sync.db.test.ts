@@ -573,6 +573,27 @@ describe('consegne ripetute, conflitti, limiti, credenziali', () => {
     expect(await linkOf(org, other)).toMatchObject({ status: 'pending', pendingActionId: null });
   });
 
+  it('richiesta mai partita (NOT_SENT, puntata 112) ⇒ sincronizzazione chiusa NOT_SENT, scadenza di nuovo da scrivere, nessuna azione incerta', async () => {
+    const { org } = await company();
+    const id = await deadline(org);
+    await deadline(org, { dueOn: '2026-12-02' });
+    const setup = calendarSyncFor(bench);
+    setup.service.script({ on: 'insert', kind: 'not_sent', code: 'ENOTFOUND' });
+    const row = await syncOnce(org, setup);
+    expect(row).toMatchObject({ status: 'failed', outcomeCode: 'NOT_SENT', actionsUncertain: 0 });
+    expect(row.message).toContain('la richiesta non è partita');
+    // una sola scrittura tentata: senza rete le altre fallirebbero uguali
+    expect(setup.service.requestsTo('insert')).toHaveLength(1);
+    expect(setup.service.activeEvents).toHaveLength(0);
+    expect(await linkOf(org, id)).toMatchObject({ status: 'pending', pendingActionId: null });
+    const ledger = await ledgerOf(org);
+    expect(ledger.filter((r) => r.status === 'UNKNOWN')).toHaveLength(0);
+    expect(ledger.find((r) => r.logicalActionId === `calendar:create:${id}:1`)?.status).toBe('FAILED');
+    // il giro dopo riprova con un'azione logica nuova
+    expect(await syncOnce(org, setup)).toMatchObject({ status: 'completed', eventsCreated: 2 });
+    expect((await ledgerOf(org)).find((r) => r.logicalActionId === `calendar:create:${id}:2`)?.status).toBe('COMPLETED');
+  });
+
   it('token rifiutato ⇒ chiusa UNAUTHORIZED con un messaggio chiaro, nessuna scrittura, nessun segreto', async () => {
     const { org } = await company();
     await deadline(org);

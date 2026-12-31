@@ -127,8 +127,13 @@ export const NOTIFICATION_RETRY_MIN_SECONDS = 60;
 /** Attesa massima accettata da `retry_after` (oltre si aspetta comunque questo tetto). */
 export const NOTIFICATION_RETRY_MAX_SECONDS = 3600;
 
-/** Errori certi e transitori del fornitore: l'avviso si riprende con un messaggio nuovo (nuova azione logica). */
-export const TRANSIENT_SEND_ERRORS: readonly string[] = ['RATE_LIMITED'];
+/**
+ * Errori certi e transitori del fornitore: l'avviso si riprende con un messaggio nuovo (nuova azione logica). `NOT_SENT`
+ * (puntata 112): la richiesta non è mai partita (nome del server non trovato, connessione rifiutata, rete assente); senza
+ * `retry_after` si riprova dopo `NOTIFICATION_RETRY_MIN_SECONDS` = 60 s (valore proposto), con lo stesso tetto di
+ * `NOTIFICATION_MAX_ATTEMPTS` tentativi; mai «da riconfigurare».
+ */
+export const TRANSIENT_SEND_ERRORS: readonly string[] = ['RATE_LIMITED', 'NOT_SENT'];
 /** Errori che chiedono di riconfigurare il bot: nessuna ripresa, stato del collegamento «da riconfigurare». */
 export const RECONFIGURE_SEND_ERRORS: readonly string[] = ['UNAUTHORIZED', 'BOT_BLOCKED', 'CHAT_NOT_FOUND', 'CHAT_UNAVAILABLE', 'NOT_CONFIGURED'];
 

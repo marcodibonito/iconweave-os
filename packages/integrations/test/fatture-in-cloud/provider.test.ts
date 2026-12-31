@@ -198,3 +198,16 @@ describe('fornitore Fatture in Cloud', () => {
     expect(parseRetryAfter('Fri, 13 Nov 2026 08:01:00 GMT', now)).toBe(60);
   });
 });
+
+describe('FattureInCloudProvider: richiesta mai partita (puntata 112)', () => {
+  it('lettura con la connessione mai aperta ⇒ NOT_SENT certo; senza causa certa ⇒ NETWORK certo come prima', async () => {
+    const service = fake();
+    service.script({ kind: 'not_sent' });
+    const error = await failure(provider(service).execute(request()));
+    expect(error).toMatchObject({ code: 'NOT_SENT', certain: true });
+    noSecrets(error.message);
+    const other = fake();
+    other.script({ kind: 'network' });
+    expect(await failure(provider(other).execute(request()))).toMatchObject({ code: 'NETWORK', certain: true });
+  });
+});

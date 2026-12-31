@@ -368,3 +368,12 @@ describe('ricerca', () => {
     expect(gmailQuery({ purpose: 'f24', after: 1, before: 2 })).toBe('after:1 before:2 has:attachment filename:pdf {subject:f24 filename:f24}');
   });
 });
+
+describe('GmailProvider: richiesta mai partita (puntata 112)', () => {
+  it('lettura con la connessione mai aperta ⇒ NOT_SENT certo; senza causa certa ⇒ NETWORK certo come prima', async () => {
+    const error = await failure(provider(fake().script({ on: 'list', kind: 'not_sent' })).execute(list()));
+    expect(error).toMatchObject({ code: 'NOT_SENT', certain: true });
+    noSecrets(error.message);
+    expect(await failure(provider(fake().script({ on: 'list', kind: 'network' })).execute(list()))).toMatchObject({ code: 'NETWORK', certain: true });
+  });
+});

@@ -57,6 +57,7 @@ export const MAIL_OUTCOME: Record<MailOutcomeCode, string> = {
   FORBIDDEN: 'Google ha negato l’accesso: manca il permesso di sola lettura, oppure l’app è bloccata dall’amministratore del dominio.',
   MAILBOX_MISMATCH: 'Il consenso autorizza una casella diversa da quella indicata nel .env del worker.',
   RATE_LIMITED: 'Limiti di Gmail raggiunti: troppe richieste, attesa oltre il tetto o tentativi finiti.',
+  NOT_SENT: 'Gmail non raggiunto: la richiesta non è partita (rete del computer assente o server non trovato).',
   NETWORK: 'Gmail non raggiungibile (rete).',
   TIMEOUT: 'Gmail non ha risposto in tempo.',
   SERVER_ERROR: 'Errore del servizio Gmail.',

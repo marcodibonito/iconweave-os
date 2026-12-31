@@ -46,6 +46,8 @@ export const CALENDAR_OUTCOME_CODES = [
   /** Il calendario dedicato non esiste più o non è stato creato da questa app. */
   'CALENDAR_NOT_FOUND',
   'RATE_LIMITED',
+  /** Richiesta mai partita (connessione mai aperta, puntata 112): esito certo, nessun effetto. Passeggero. */
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',

@@ -1,5 +1,6 @@
 import { GMAIL_READONLY_SCOPE } from '../gmail/provider.js';
 import { GMAIL_SEND_SCOPE } from '../gmail/send-provider.js';
+import { neverSentError } from './network-errors.js';
 
 // Gmail finto, per le prove: risponde come descrive la documentazione (API v1) al rinnovo del token
 // (`POST https://oauth2.googleapis.com/token`), al profilo, all'elenco dei messaggi (`labelIds`, `q` con
@@ -49,6 +50,8 @@ export type FakeGmailBehaviour = { on?: FakeGmailEndpoint } & (
   /** Corpo grezzo, non JSON (per esempio vuoto): per provare le risposte che non si leggono. */
   | { kind: 'raw'; status: number; body: string }
   | { kind: 'network' }
+  /** La connessione non si apre mai (puntata 112): nessun effetto. */
+  | { kind: 'not_sent'; code?: string }
   | { kind: 'hang' }
   | { kind: 'before'; before: () => void }
   /** L'effetto avviene (per `send`: il messaggio è in Posta inviata), poi la risposta si perde. */
@@ -191,6 +194,7 @@ export class FakeGmail {
     const index = this.queue.findIndex((b) => b.on === undefined || b.on === endpoint);
     const behaviour = index >= 0 ? this.queue.splice(index, 1)[0] : undefined;
     if (behaviour?.kind === 'network') throw new TypeError('fetch failed');
+    if (behaviour?.kind === 'not_sent') throw neverSentError(behaviour.code);
     if (behaviour?.kind === 'hang') {
       return new Promise<Response>((_resolve, reject) => {
         const signal = init.signal;

@@ -139,5 +139,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 109 | Il sonno lungo e il tempo concesso | [it](it/puntata-109-sonno-lungo.md) | [en](en/episode-109-long-sleep.md) | Scritta |
 | 110 | Le chiamate interrotte, fino in fondo | [it](it/puntata-110-chiamate-interrotte-resti.md) | [en](en/episode-110-interrupted-calls-leftovers.md) | Scritta |
 | 111 | Il battito guarda anche la riserva | [it](it/puntata-111-riserva-nel-battito.md) | [en](en/episode-111-fallback-in-heartbeat.md) | Scritta |
+| 112 | La richiesta mai partita | [it](it/puntata-112-richiesta-mai-partita.md) | [en](en/episode-112-request-never-sent.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

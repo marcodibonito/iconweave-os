@@ -24,6 +24,8 @@ export type ReadFailureEffect = 'retry' | 'stop' | 'ignore';
 const RUN_EFFECT = {
   // passano da soli: la rete al risveglio, il servizio, il worker riavviato
   NETWORK: 'retry',
+  // richiesta mai partita (puntata 112): la rete del computer, passa da sola
+  NOT_SENT: 'retry',
   TIMEOUT: 'retry',
   SERVER_ERROR: 'retry',
   WORKER_STOPPED: 'retry',

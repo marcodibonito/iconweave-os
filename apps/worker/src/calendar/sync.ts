@@ -66,6 +66,9 @@ const MESSAGES: Record<CalendarOutcomeCode, string> = {
     'Il calendario dedicato non è raggiungibile: cancellato, oppure GCAL_CALENDAR_ID non è quello creato da questa app. ' +
     'Se è stato cancellato, togli GCAL_CALENDAR_ID dal file .env e ripeti pnpm calendar:setup: ne crea uno nuovo.',
   RATE_LIMITED: 'Limiti di utilizzo del calendario raggiunti.',
+  NOT_SENT:
+    'Calendario non raggiunto: la richiesta non è partita (rete del computer assente o nome del server non trovato). Nessuna ' +
+    'modifica. Si riprova da sola al giro dopo: ciò che è già stato scritto resta.',
   NETWORK: 'Calendario non raggiungibile (errore di rete). Riprova più tardi: ciò che è già stato scritto resta.',
   TIMEOUT: 'Il calendario non ha risposto in tempo. Riprova più tardi: ciò che è già stato scritto resta.',
   SERVER_ERROR: 'Il calendario non è disponibile (errore del servizio). Riprova più tardi: ciò che è già stato scritto resta.',
@@ -89,6 +92,7 @@ const PROVIDER_CODES = new Set<CalendarOutcomeCode>([
   'FORBIDDEN',
   'CALENDAR_NOT_FOUND',
   'RATE_LIMITED',
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',
@@ -610,6 +614,12 @@ export class CalendarSync {
         if (code === 'RATE_LIMITED') {
           await this.release(run, deadlineId, logicalActionId, { status: 'pending', ledgerId: result.ledgerId });
           return 'retry';
+        }
+        // Richiesta mai partita (puntata 112): nessuna modifica sul calendario. Senza rete le scritture successive
+        // fallirebbero uguali: la scadenza torna da scrivere e la sincronizzazione si ferma, si riprova al giro dopo.
+        if (code === 'NOT_SENT') {
+          await this.release(run, deadlineId, logicalActionId, { status: 'pending', ledgerId: result.ledgerId });
+          throw new CalendarAbort('NOT_SENT', MESSAGES.NOT_SENT);
         }
         if ((code === 'EVENT_EXISTS' && operationType === 'calendar.event.create') || (code === 'EVENT_NOT_FOUND' && operationType === 'calendar.event.update')) {
           await this.release(run, deadlineId, logicalActionId, { status: 'pending', ledgerId: result.ledgerId });

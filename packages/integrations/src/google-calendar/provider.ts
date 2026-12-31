@@ -17,6 +17,7 @@ import {
   type ToolProvider,
   type VerificationResult,
 } from '../tool-provider.js';
+import { requestNeverSent } from '../network-failure.js';
 
 // Fornitore Google Calendar (API v3), solo sul calendario dedicato alle scadenze. Verificato sulla documentazione
 // ufficiale il 14/11/2026 (non sul calendario vero):
@@ -574,7 +575,15 @@ export class GoogleCalendarProvider implements ToolProvider {
     timer.unref?.();
     try {
       return await this.fetchFn(url, { ...init, signal: controller.signal, redirect: 'error' });
-    } catch {
+    } catch (error) {
+      // Richiesta mai partita: certo anche per una scrittura (nessuna modifica sul calendario).
+      if (requestNeverSent(error)) {
+        throw new ProviderError(
+          'NOT_SENT',
+          options.write ? 'Calendario non raggiunto: la richiesta non è partita (nessuna modifica).' : 'Calendario non raggiunto: la richiesta non è partita.',
+          true,
+        );
+      }
       if (controller.signal.aborted) {
         throw new ProviderError('TIMEOUT', `Il calendario non ha risposto entro ${this.timeoutMs} ms.`, !options.write);
       }

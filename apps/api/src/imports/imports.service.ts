@@ -84,6 +84,7 @@ const CONFIGURATION_OUTCOMES: ImportOutcomeCode[] = [
   'UNAUTHORIZED',
   'FORBIDDEN',
   'RATE_LIMITED',
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',

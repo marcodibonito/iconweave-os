@@ -6,6 +6,8 @@
 // Simula anche ciò che serve alle prove: risposta persa dopo l'invio (`effect_then_network`), errori certi (403 bot
 // bloccato, 400 conversazione inesistente, 401 token non valido), limite con `retry_after`, errore del servizio (500).
 
+import { neverSentError } from './network-errors.js';
+
 export const FAKE_TELEGRAM_TOKEN = '123456789:AAFakeTokenForTestsOnly_abcdefghijklmn';
 export const FAKE_TELEGRAM_CHAT_ID = '424242';
 
@@ -18,6 +20,8 @@ export type FakeTelegramBehaviour = { on?: FakeTelegramMethod } & (
   | { kind: 'rate_limited'; retryAfter: number }
   | { kind: 'server_error' }
   | { kind: 'network' }
+  /** La connessione non si apre mai (nome del server non trovato o simile, puntata 112): nessun messaggio inviato. */
+  | { kind: 'not_sent'; code?: string }
   /** Il messaggio arriva, poi la connessione cade (risposta persa dopo l'effetto). */
   | { kind: 'effect_then_network' }
   /** Il messaggio arriva, poi nessuna risposta finché la richiesta non scade. */
@@ -97,6 +101,8 @@ export class FakeTelegram {
           return json(500, { ok: false, error_code: 500, description: 'Internal Server Error' });
         case 'network':
           throw new TypeError(`fetch failed: ${input}`);
+        case 'not_sent':
+          throw neverSentError(behaviour.code);
         case 'effect_then_network':
           this.handle(method, body);
           throw new TypeError(`fetch failed: ${input}`);

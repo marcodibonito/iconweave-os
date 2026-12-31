@@ -123,6 +123,7 @@ export const CALENDAR_OUTCOME: Record<CalendarOutcomeCode, string> = {
     'Google ha negato l’operazione: il consenso non è limitato ai calendari creati dall’app, oppure il calendario non è stato creato da questa app.',
   CALENDAR_NOT_FOUND: 'Il calendario dedicato non si trova più: cancellato, oppure non è quello creato da questa app.',
   RATE_LIMITED: 'Limiti di utilizzo di Google Calendar raggiunti: attesa oltre il tetto o tentativi finiti.',
+  NOT_SENT: 'Google Calendar non raggiunto: la richiesta non è partita (rete del computer assente o server non trovato). Nessuna modifica, si riprova al giro dopo.',
   NETWORK: 'Google Calendar non raggiungibile (rete). Ciò che è già stato scritto resta.',
   TIMEOUT: 'Google Calendar non ha risposto in tempo. Ciò che è già stato scritto resta.',
   SERVER_ERROR: 'Errore del servizio Google Calendar. Ciò che è già stato scritto resta.',

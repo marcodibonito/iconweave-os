@@ -35,6 +35,8 @@ export const IMPORT_OUTCOME_CODES = [
   'FORBIDDEN',
   /** 429 o 403 con attesa: limiti del servizio, attesa oltre il tetto o tentativi finiti. */
   'RATE_LIMITED',
+  /** Richiesta mai partita (connessione mai aperta, puntata 112): esito certo, nessun effetto. Passeggero. */
+  'NOT_SENT',
   'NETWORK',
   'TIMEOUT',
   'SERVER_ERROR',
