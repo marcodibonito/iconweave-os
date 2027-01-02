@@ -12,6 +12,7 @@ import { apiListQuery, type FilterSpec, listHref, type ListParams, listPaginatio
 import { MAIL_PURPOSE, MAIL_RUN_STATUS } from '../../../lib/mail-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
+import { WorkerQueueNote } from '../../../components/worker-status';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Letture della posta · Iconweave OS' };
@@ -75,6 +76,7 @@ export default async function MailReadsPage({ searchParams }: { searchParams: Pr
             credenziali le conosce solo il worker: qui non compaiono, e nemmeno l&apos;indirizzo della casella.
           </p>
           <p className="card-note">{MISSED_READ_NOTE}</p>
+          <WorkerQueueNote />
         </Card>
 
         <Card title="Registro delle letture" className="span-12">

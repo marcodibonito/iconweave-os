@@ -62,6 +62,7 @@ import { BackupPreview } from './backup-preview';
 import { BankCoveragePreview } from './bank-coverage-preview';
 import { SystemSleepPreview } from './system-sleep-preview';
 import { ConnectionsPreview } from './connections-preview';
+import { WorkerStatusPreview } from './worker-status-preview';
 import { NotificationsPreview } from './notifications-preview';
 import { RetentionPreview } from './retention-preview';
 import { InterruptedWorkPreview } from './interrupted-work-preview';
@@ -318,6 +319,7 @@ export default function StylePreviewPage() {
           <BackupPreview />
           <NotificationsPreview />
           <ConnectionsPreview />
+          <WorkerStatusPreview />
           <SystemSleepPreview />
           <BankCoveragePreview />
           <RetentionPreview />

@@ -12,6 +12,7 @@ import { CALENDAR_SYNC_STATUS } from '../../../lib/calendar-labels';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
+import { WorkerQueueNote } from '../../../components/worker-status';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sincronizzazioni del calendario · Iconweave OS' };
@@ -74,6 +75,7 @@ export default async function CalendarRunsPage({ searchParams }: { searchParams:
             credenziali e l&apos;identificativo del calendario li conosce solo il worker: qui non compaiono.
           </p>
           <p className="card-note">{MISSED_READ_NOTE}</p>
+          <WorkerQueueNote />
         </Card>
 
         <Card title="Registro delle sincronizzazioni" className="span-12">

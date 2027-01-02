@@ -82,6 +82,7 @@ export * from './retention.js';
 export * from './test-databases.js';
 export * from './worker-instances.js';
 export * from './interrupted-work.js';
+export * from './worker-status.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';
 
 export interface DatabaseOptions {

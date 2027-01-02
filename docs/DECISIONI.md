@@ -978,6 +978,19 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Worker fermo (2 gennaio 2027)
+
+Stato: realizzata (puntata 113); migrazione 0087.
+
+- **Contesto.** Il worker si è fermato l'1/1/2027 e per giorni nessuna pagina lo ha detto; l'avviso Telegram non può
+  partire, perché lo manda proprio il worker.
+- **Decisione.** L'API legge lo stato dalle istanze registrate (in funzione, fermato, silenzioso, mai avviato) con una regola
+  pura, e l'interfaccia lo dice in ogni pagina riservata, in Home e in Impostazioni, con i lavori che aspettano e il comando
+  per ripartire. All'avvio e all'arresto ordinato un evento per azienda fa sparire o comparire la fascia da sola. Con la
+  lettura non riuscita nessuna fascia (scelta dell'assistente, da confermare).
+- **Conseguenze.** Nessun avviso Telegram nuovo. La tabella delle istanze resta di sistema, senza azienda: punto aperto per
+  il SaaS.
+
 ## Richiesta mai partita (30 dicembre 2026)
 
 Stato: realizzata (puntata 112); migrazione 0086.

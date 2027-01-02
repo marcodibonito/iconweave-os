@@ -3081,6 +3081,12 @@ a.calv-item-event:hover { text-decoration: underline; }
 .conn-row p, .conn-banner p { margin: 0; max-width: var(--line-max); }
 .conn-banner strong { color: var(--text); }
 .conn-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+/* Worker fermo (puntata 113): fascia in testa alle pagine riservate e nota accanto ai pulsanti che accodano un lavoro. */
+.worker-banner { display: grid; gap: var(--space-2); min-width: 0; margin-bottom: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--surface); color: var(--text-2); font-size: var(--text-note); box-shadow: inset 4px 0 0 var(--danger-mark), var(--shadow-card); overflow-wrap: anywhere; }
+.worker-banner[data-state='stopped'] { box-shadow: inset 4px 0 0 var(--orange-mark), var(--shadow-card); }
+.worker-banner p { margin: 0; max-width: var(--line-max); }
+.worker-banner strong { color: var(--text); }
+.worker-queue-note { margin: var(--space-2) 0 0; max-width: var(--line-max); color: var(--orange-text); font-size: var(--text-note); overflow-wrap: anywhere; }
 .conn-steps { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.25rem; max-width: var(--line-max); overflow-wrap: anywhere; }
 
 /* ——— Titoli: un solo elenco ———

@@ -20,6 +20,7 @@ import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { SettingsFrame } from '../settings-frame';
 import { requestBackup, saveBackupSettings } from './actions';
+import { WorkerQueueNote } from '../../../components/worker-status';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Backup · Impostazioni · Iconweave OS' };
@@ -67,6 +68,7 @@ export default async function BackupPage({ searchParams }: { searchParams: Promi
           <Card title="Copia e ripristino" className="span-6">
             <BackupObjectives summary={summary.data} />
             <BackupRequestPanel summary={summary.data} action={requestBackup} />
+            <WorkerQueueNote />
             {active && <p className="card-note">La pagina si aggiorna da sola quando l’esecuzione finisce.</p>}
           </Card>
           <Card title="Impostazioni" className="span-6">

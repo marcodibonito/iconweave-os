@@ -4132,7 +4132,7 @@ export const domainEvents = pgTable("domain_events", {
 			name: "domain_events_organization_id_fkey"
 		}),
 	check("domain_events_entity_type_ck", sql`entity_type ~ '^[a-z_]{1,40}$'::text`),
-	check("domain_events_topic_ck", sql`topic = ANY (ARRAY['approvals'::text, 'reports'::text, 'tasks'::text, 'ledger'::text, 'mail'::text, 'imports'::text, 'calendar'::text, 'notifications'::text, 'comparisons'::text, 'company'::text, 'initiatives'::text, 'backups'::text, 'retention'::text])`),
+	check("domain_events_topic_ck", sql`topic = ANY (ARRAY['approvals'::text, 'reports'::text, 'tasks'::text, 'ledger'::text, 'mail'::text, 'imports'::text, 'calendar'::text, 'notifications'::text, 'comparisons'::text, 'company'::text, 'initiatives'::text, 'backups'::text, 'retention'::text, 'worker'::text])`),
 ]);
 
 export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("invoice_id"),

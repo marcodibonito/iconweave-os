@@ -12,8 +12,8 @@ import {
 } from '../src/index.js';
 
 describe('eventi di dominio', () => {
-  it("gli argomenti sono quelli del CHECK più recente (migrazione 0064, che aggiunge 'retention')", () => {
-    const sql = readFileSync(new URL('../../database/drizzle/0064_conservazione.sql', import.meta.url), 'utf8');
+  it("gli argomenti sono quelli del CHECK più recente (migrazione 0087, che aggiunge 'worker')", () => {
+    const sql = readFileSync(new URL('../../database/drizzle/0087_worker_fermo.sql', import.meta.url), 'utf8');
     const check = /domain_events_topic_ck check \(topic in \(([^)]*)\)\)/.exec(sql);
     expect(check).not.toBeNull();
     const topics = [...(check?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);

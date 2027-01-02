@@ -70,7 +70,8 @@ async function newOpportunity(): Promise<string> {
 const content = (fields: Record<string, unknown> = {}) => ({
   subject: 'Offerta per il sito',
   body: 'Buongiorno,\nle inviamo la nostra proposta.\n\nIl team commerciale',
-  validUntil: '2026-12-31',
+  // Lontana nel futuro: la condizione d'invio confronta la validità con l'ora del database, non con l'orologio della prova.
+  validUntil: '2099-12-31',
   items: [
     { description: 'Sito vetrina', quantity: '1', unit: 'forfait', unitAmount: '1500', kind: 'work', vatRate: '22' },
     { code: 'ASS', description: 'Assistenza', quantity: '2.5', unit: 'ora', unitAmount: '60', kind: 'work', vatRate: '22' },
@@ -145,9 +146,9 @@ describe('destinatari e anteprima', () => {
     expect(reply.body.body).toContain('Imponibile: 1.650,00 EUR');
     expect(reply.body.body).toContain('IVA 22% su 1.650,00 EUR: 363,00 EUR');
     expect(reply.body.body).toContain('Totale: 2.013,00 EUR');
-    expect(reply.body.body).toContain('Offerta valida fino al 31/12/2026.');
+    expect(reply.body.body).toContain('Offerta valida fino al 31/12/2099.');
     // Senza segnaposto la firma breve resta in fondo, dopo le voci.
-    expect(reply.body.body?.endsWith('Offerta valida fino al 31/12/2026.\n\nIl team commerciale')).toBe(true);
+    expect(reply.body.body?.endsWith('Offerta valida fino al 31/12/2099.\n\nIl team commerciale')).toBe(true);
     const stranger = await api<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', {
       body: { proposalId: proposal.id, to: 'conti@fornitore.example' },
     });
@@ -173,7 +174,7 @@ describe('segnaposto {{voci}}', () => {
     expect(reply.body.blockers).toEqual([]);
     expect(reply.body.body).not.toContain('{{voci}}');
     expect(reply.body.body?.startsWith('Buongiorno,\necco la proposta.\n\nOfferta n. ')).toBe(true);
-    expect(reply.body.body?.endsWith('Offerta valida fino al 31/12/2026.\n\nResto a disposizione.\nIl team commerciale')).toBe(true);
+    expect(reply.body.body?.endsWith('Offerta valida fino al 31/12/2099.\n\nResto a disposizione.\nIl team commerciale')).toBe(true);
   });
 
   it('segnaposto ripetuto o non da solo ⇒ blocco in anteprima e 422 PROPOSAL_NOT_SENDABLE sul testo', async () => {
@@ -327,7 +328,7 @@ describe('PDF dell’offerta (puntata 40)', () => {
     expect(text.status).toBe('ok');
     if (text.status === 'ok') {
       const flat = text.text.replace(/\s+/g, ' ');
-      for (const part of ['Rossi S.r.l.', `Offerta n. ${proposal.version} — Sito vetrina`, 'Totale', '1.650,00 EUR', 'Offerta valida fino al 31/12/2026.']) {
+      for (const part of ['Rossi S.r.l.', `Offerta n. ${proposal.version} — Sito vetrina`, 'Totale', '1.650,00 EUR', 'Offerta valida fino al 31/12/2099.']) {
         expect(flat).toContain(part);
       }
     }

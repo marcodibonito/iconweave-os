@@ -45,6 +45,7 @@ import {
   saveSystemReportSchedule,
   saveWeeklyReviewSchedule,
 } from './actions';
+import { WorkerQueueNote } from '../../components/worker-status';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Rapporti · Iconweave OS' };
@@ -147,6 +148,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <Notice tone={SCHEDULE_OUTCOMES[outcome].tone}>{SCHEDULE_OUTCOMES[outcome].text}</Notice>
           </div>
         )}
+        <WorkerQueueNote className="span-12" />
         {REPORT_TASK_ORDER.map((taskKey, index) => {
           const found = schedules.kind === 'ok' ? schedules.data.items.find((item) => item.taskKey === taskKey) : undefined;
           const schedule: CardRead<AgentReportScheduleResponse> = found ? { kind: 'ok', data: found } : { kind: 'failed' };
