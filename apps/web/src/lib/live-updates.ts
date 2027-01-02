@@ -19,9 +19,10 @@ export const EVENT_STREAM_URL = '/eventi';
 /**
  * Argomenti dei numeri sulle icone e della fascia dell'arresto, che ogni pagina riservata mostra: richieste di consenso,
  * candidati della posta e bozze F24 (dalla lettura della posta), compiti proposti, azioni incerte, arresto di emergenza.
- * Le notifiche servono alla riga «Notifiche Telegram» di «Da guardare».
+ * Le notifiche servono alla riga «Notifiche Telegram» di «Da guardare»; `worker` (avvio e arresto, puntata 113) alla fascia
+ * del worker fermo.
  */
-export const SHELL_TOPICS: readonly DomainEventTopic[] = ['approvals', 'mail', 'tasks', 'ledger', 'notifications', 'company'];
+export const SHELL_TOPICS: readonly DomainEventTopic[] = ['approvals', 'mail', 'tasks', 'ledger', 'notifications', 'company', 'worker'];
 
 /** Argomenti in più della Home: briefing e rapporti, importazioni (fatture), calendario, iniziative, backup; confronti non servono. */
 export const HOME_TOPICS: readonly DomainEventTopic[] = ['reports', 'imports', 'calendar', 'initiatives', 'backups', 'retention'];

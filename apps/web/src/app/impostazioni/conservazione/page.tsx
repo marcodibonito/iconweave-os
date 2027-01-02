@@ -29,6 +29,7 @@ import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { SettingsFrame } from '../settings-frame';
 import { requestRetentionRun, saveRetentionSettings } from './actions';
+import { WorkerQueueNote } from '../../../components/worker-status';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Conservazione · Impostazioni · Iconweave OS' };
@@ -87,6 +88,7 @@ export default async function RetentionPage({ searchParams }: { searchParams: Pr
           </Card>
           <Card title="Pulisci adesso" className="span-6">
             <RetentionRunPanel summary={summary.data} action={requestRetentionRun} />
+            <WorkerQueueNote />
           </Card>
           <Card title="Versioni delle impostazioni" className="span-12">
             {versions.kind === 'ok' ? (

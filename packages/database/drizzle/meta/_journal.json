@@ -610,6 +610,13 @@
       "when": 1797690000000,
       "tag": "0086_richiesta_mai_partita",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797700000000,
+      "tag": "0087_worker_fermo",
+      "breakpoints": true
     }
   ]
 }

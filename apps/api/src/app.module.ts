@@ -30,6 +30,7 @@ import { ImportsModule } from './imports/imports.module.js';
 import { InitiativesModule } from './initiatives/initiatives.module.js';
 import { DelegationsModule } from './delegations/delegations.module.js';
 import { ConnectionsModule } from './connections/connections.module.js';
+import { WorkerStatusModule } from './worker-status/worker-status.module.js';
 import { AgentOverviewModule } from './agent-overview/agent-overview.module.js';
 import { AgentTasksModule } from './agent-tasks/agent-tasks.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
@@ -87,6 +88,7 @@ export class AppModule {
         DelegationsModule,
         AgentOverviewModule,
         ConnectionsModule,
+        WorkerStatusModule,
         GatesModule,
         BankModule,
         PaymentMatchesModule,

@@ -16,6 +16,7 @@ import { IMPORT_STATUS, IMPORT_TRIGGER } from '../../../lib/invoice-labels';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
+import { WorkerQueueNote } from '../../../components/worker-status';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Importazioni · Iconweave OS' };
@@ -65,6 +66,7 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
             Fatture e rate non si cancellano mai; i documenti che il servizio non restituisce più vengono segnalati.
           </p>
           <p className="card-note">{MISSED_READ_NOTE}</p>
+          <WorkerQueueNote />
         </Card>
 
         <Card title={activeRun ? 'Importazione attiva' : 'Ultima importazione'} className="span-5">

@@ -58,6 +58,8 @@ import { BACKUP_HREF, backupWatch } from '../lib/backup-labels';
 import { getBankCoverage } from '../lib/bank-coverage-data';
 import { bankCoverageWatch } from '../lib/bank-coverage-labels';
 import { getConnections } from '../lib/connection-data';
+import { getWorkerStatus } from '../lib/worker-status-data';
+import { WORKER_STATUS_HREF, workerWatch } from '../lib/worker-status-labels';
 import { CONNECTIONS_HREF, connectionWatch } from '../lib/connection-labels';
 import { dataAgeWatch } from '../lib/data-age-labels';
 import { CHAIN_WATCH_LIMIT, chainWatch } from '../lib/commercial-chain-labels';
@@ -229,7 +231,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention, delegations, readyChains, stoppedChains, connections, bankCoverage] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention, delegations, readyChains, stoppedChains, connections, bankCoverage, worker] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&presentationState=presented&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -271,8 +273,21 @@ export async function WatchCard({ className }: { className: string }) {
     getConnections(),
     // Estratti conto vecchi o mai caricati: solo per i conti attivi.
     getBankCoverage(),
+    // Worker fermo, silenzioso o mai avviato (puntata 113): in cima, perché finché non riparte nulla si muove.
+    getWorkerStatus(),
   ]);
   const items: WatchItem[] = [];
+  const workerIssue = worker === null ? null : workerWatch(worker);
+  if (workerIssue) {
+    items.push({
+      key: 'worker',
+      title: workerIssue.title,
+      href: WORKER_STATUS_HREF,
+      detail: workerIssue.detail,
+      tone: 'danger',
+      meta: [<span key="since"><ClockIcon size={13} /> {workerIssue.meta}</span>],
+    });
+  }
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
     const first = latestApproval.kind === 'ok' ? latestApproval.data.items[0] : undefined;
     items.push({

@@ -140,5 +140,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 110 | Le chiamate interrotte, fino in fondo | [it](it/puntata-110-chiamate-interrotte-resti.md) | [en](en/episode-110-interrupted-calls-leftovers.md) | Scritta |
 | 111 | Il battito guarda anche la riserva | [it](it/puntata-111-riserva-nel-battito.md) | [en](en/episode-111-fallback-in-heartbeat.md) | Scritta |
 | 112 | La richiesta mai partita | [it](it/puntata-112-richiesta-mai-partita.md) | [en](en/episode-112-request-never-sent.md) | Scritta |
+| 113 | Il worker fermo | [it](it/puntata-113-worker-fermo.md) | [en](en/episode-113-worker-stopped.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

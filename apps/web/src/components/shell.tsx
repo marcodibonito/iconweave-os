@@ -35,6 +35,7 @@ import {
 import { EmergencyStopNotice } from './governance';
 import { LiveStatus, LiveUpdatesProvider } from './live-updates';
 import { SidebarLogo } from './sidebar-logo';
+import { WorkerStatusNotice } from './worker-status';
 import { buttonClass } from './ui';
 import { apiGet } from '../lib/api-data';
 import { getThemeSettings } from '../lib/theme-data';
@@ -258,7 +259,7 @@ interface ShellProps {
   /** Avviso sopra l'intestazione (per esempio "Dati dimostrativi"). */
   banner?: ReactNode;
   /**
-   * Fascia dell'arresto di emergenza e conteggi sulle voci, letti dall'API a ogni caricamento: ci sono in ogni pagina
+   * Fasce dell'arresto di emergenza e del worker fermo e conteggi sulle voci, letti dall'API a ogni caricamento: ci sono in ogni pagina
    * riservata. Si tolgono solo nell'anteprima dello stile, che non chiama l'API.
    */
   stopNotice?: boolean;
@@ -358,6 +359,7 @@ export async function DashboardShell({ active, header, sidebarFooter, banner, st
             </div>
           </header>
           {stopNotice && <EmergencyStopNotice />}
+          {stopNotice && <WorkerStatusNotice />}
           {banner}
           {header}
           <main id="contenuto" className="shell-content">

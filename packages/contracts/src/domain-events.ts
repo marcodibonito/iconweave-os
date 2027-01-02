@@ -22,6 +22,8 @@ export const DOMAIN_EVENT_TOPICS = [
   'backups',
   // pulizie e impostazioni della conservazione (migrazione 0064)
   'retention',
+  // avvio e arresto ordinato del worker, uno per azienda (migrazione 0087)
+  'worker',
 ] as const;
 export type DomainEventTopic = (typeof DOMAIN_EVENT_TOPICS)[number];
 

@@ -19,6 +19,8 @@ import { LiveTopics } from '../../components/live-updates';
 import { Card, DataList, IconTile, Notice, Pill } from '../../components/ui';
 import { apiGet } from '../../lib/api-data';
 import { getConnections } from '../../lib/connection-data';
+import { getWorkerStatus } from '../../lib/worker-status-data';
+import { WORKER_STATUS_ANCHOR, workerSummaryText } from '../../lib/worker-status-labels';
 import { CONNECTIONS_ANCHOR } from '../../lib/connection-labels';
 import { countLabel, formatDateTime } from '../../lib/format';
 import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
@@ -48,7 +50,7 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups, interrupted, retention, delegations, connections] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups, interrupted, retention, delegations, connections, worker] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
@@ -64,6 +66,7 @@ export default async function SettingsPage() {
     apiGet<RetentionSummaryResponse>('/retention'),
     apiGet<DelegationsResponse>('/delegations'),
     getConnections(),
+    getWorkerStatus(),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -73,7 +76,7 @@ export default async function SettingsPage() {
 
   return (
     <SettingsFrame tab="arresto" title="Impostazioni" meta={policy.kind === 'ok' ? <span>Policy alla versione {policy.data.version}</span> : undefined}>
-      <LiveTopics topics={['calendar', 'imports']} />
+      <LiveTopics topics={['calendar', 'imports', 'worker']} />
       <div className="grid">
         <Card title="Arresto di emergenza" className="span-7 gov-stop-card" action={stop.kind === 'ok' ? <StopPill active={stop.data.active} /> : undefined}>
           {stop.kind === 'ok' ? <EmergencyStop state={stop.data} /> : <Notice tone="error">{stop.kind === 'error' ? stop.message : 'Stato non disponibile.'}</Notice>}
@@ -90,6 +93,8 @@ export default async function SettingsPage() {
           {policy.kind === 'ok' && agents.kind === 'ok' ? (
             <DataList
               items={[
+                // Worker (puntata 113): in cima, perché finché è fermo nulla di ciò che fa il worker succede.
+                { label: 'Worker', value: <span id={WORKER_STATUS_ANCHOR}>{workerSummaryText(worker)}</span> },
                 { label: 'Versione della policy', value: policy.data.version === 0 ? '0 (nessuna versione salvata)' : String(policy.data.version) },
                 {
                   label: 'Permessi concessi',

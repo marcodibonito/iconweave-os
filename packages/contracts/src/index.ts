@@ -76,4 +76,5 @@ export * from './load-test.js';
 export * from './security-test.js';
 export * from './agent-overview.js';
 export * from './connections.js';
+export * from './worker-status.js';
 export * from './scheduled-reads.js';

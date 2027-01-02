@@ -3075,7 +3075,7 @@ riserva che ci sta ma con la strada non configurata nel worker fa ancora nascere
 prova principale e riserva può costare entrambe e né il controllo né la stima le sommano.
 Richiesta mai partita (30/12/2026, Prompt 1 della puntata 112; osservato sul vero: il 29/12/2026, quattro minuti dopo
 l'avvio del worker, un avviso Telegram finito `UNKNOWN` con `TIMEOUT`, da chiudere a mano; baseline sezioni 13, 15 e 24,
-regole 3, 4, 5 e 10; migrazione 0086 da applicare dal proprietario; non ancora osservato sul vero): un errore di rete non
+regole 3, 4, 5 e 10; migrazione 0086 applicata; non ancora osservato sul vero): un errore di rete non
 vale più sempre incerto. Regola pura unica `requestNeverSent` in `packages/integrations/src/network-failure.ts` (catena
 delle `cause` e `AggregateError.errors`, profondità al più `NETWORK_FAILURE_MAX_DEPTH` = 8, cicli gestiti): certa solo con
 almeno un codice di `NOT_SENT_NETWORK_CODES` (`ENOTFOUND`, `EAI_AGAIN`, `ECONNREFUSED`, `EHOSTUNREACH`, `ENETUNREACH`,
@@ -3096,15 +3096,44 @@ letture pianificate (con un sonno di mezzo `SYSTEM_SLEPT`), avvisi d'errore come
 `mail_runs` e `calendar_sync_runs`. Etichette in parole in `NOTIFICATION_ERROR_TEXT` e negli esiti di calendario,
 importazioni e posta; finti con il comportamento `not_sent` e l'aiuto `@iconweave/integrations/testing/network-errors.ts`.
 Punti aperti: `ETIMEDOUT` resta incerto anche quando nasce in fase di connessione; le chiamate ai modelli non usano la
-regola.
+regola. Migrazione 0086 applicata il 31/12/2026.
+Worker fermo (02/01/2027, Prompt 1 della puntata 113; osservato sul vero: il worker si è fermato in modo ordinato l'1/1/2027
+alle 01:46 e non è ripartito, nessuna pagina lo diceva e Telegram non può avvisare perché lo manda il worker; baseline sezioni
+7, 23, 24 e 25, regole 1, 3, 4 e 9; migrazione 0087 da applicare dal proprietario; demo provata dall'agente a 375 px, pagine
+vere non aperte nel browser): regola pura `workerStatus` in `packages/core/src/worker-status-rules.ts` sulle righe di
+`worker_instances` e sull'ora, mai salvata: `running` (un'istanza non chiusa con l'ultimo segno di vita entro
+`WORKER_LOST_AFTER_MS`, uguale alla soglia vale ancora in funzione come nel worker; orologio indietro ⇒ in funzione; vince su
+una chiusa o silenziosa), `stopped` (l'ultima istanza chiusa in modo ordinato, da `stopped_at`), `silent` (l'ultima non chiusa
+e muta oltre la soglia, da `last_seen_at`: computer addormentato o processo caduto, il testo non lo indovina), `never`;
+`workerStartsSince` (avvii nelle ultime `WORKER_STARTS_WINDOW_HOURS` = 24 ore). La tabella è di sistema, senza azienda: punto
+aperto per il SaaS, scritto nel codice. Lettura unica `readWorkerStatus` (`packages/database/src/worker-status.ts`,
+`repeatable read, read only`), schemi in `packages/contracts/src/worker-status.ts`. API `GET /api/v1/worker/status` (sotto
+`OwnerSessionGuard`, `apps/api/src/worker-status/`): `{state, since, lastSeenAt, codeVersion, lostAfterSeconds,
+startsLast24h, waiting, checkedAt}`, mai identificativo né impronta dell'host; `waiting` con `{queued, running}` dell'azienda
+della sessione per importazioni, posta, calendario, rapporti, backup (chiesti dall'azienda, la copia resta dell'intero
+database) e conservazione, più `approvedNotStarted` (consensi `APPROVED` non scaduti senza riga nel registro); mai lo schema
+di pg-boss. La migrazione 0087 (nessuna tabella nuova: 98) aggiunge l'argomento `worker` a `domain_events_topic_ck` e la
+funzione `worker_instances_domain_event` con due trigger: all'avvio di un'istanza e al suo arresto ordinato un evento per
+ogni azienda, nella stessa transazione, con `pg_notify`; il battito e lo stato silenzioso non ne generano. Interfaccia: fascia
+`WorkerStatusNotice` in ogni pagina riservata sotto quella dell'arresto (una lettura per richiesta con `cache`,
+`lib/worker-status-data.ts`; lettura non riuscita ⇒ nessuna fascia, scelta dell'assistente da confermare) con da quando, che
+cosa non succede, i lavori che aspettano, che Telegram non può avvisare, il comando `pnpm dev:worker` da lanciare nel proprio
+terminale e, per `silent`, che dopo il sonno il worker riprende da solo; `worker` in `SHELL_TOPICS`, così la fascia sparisce
+da sola quando il worker riparte; riga in cima a «Da guardare» della Home e a `/impostazioni` (`#worker`); nota non bloccante
+`WorkerQueueNote` in `/fatture/importazioni`, `/posta/letture`, `/calendario/sincronizzazioni`, `/impostazioni/backup`,
+`/impostazioni/conservazione` e `/rapporti`; etichette in `lib/worker-status-labels.ts`, componenti in
+`components/worker-status.tsx`; demo in `/anteprima-stile`. Corretta anche una prova dell'API con la validità dell'offerta
+fissa al 31/12/2026, fallita dal 2/1/2027. Punti aperti: la nota manca ancora nelle richieste di rapporto delle schede di
+lead, trattative, iniziative e cruscotto; il passaggio da silenzioso a in funzione dello stesso processo si vede solo al
+caricamento successivo o a un altro evento.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5481 senza database (core 1319, governor 172, contratti 683, database 73, integrations 403, API 139, worker 226,
-interfaccia 2466), 2705 su PostgreSQL reale (database 1140, integrations 213, API 933, worker 419). Tutto il resto indicato qui
+Prove: 5500 senza database (core 1327, governor 172, contratti 683, database 73, integrations 403, API 139, worker 226,
+interfaccia 2477), 2714 su PostgreSQL reale (database 1146, integrations 213, API 936, worker 419). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
